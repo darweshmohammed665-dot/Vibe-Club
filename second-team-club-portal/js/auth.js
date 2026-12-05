@@ -1,33 +1,23 @@
 /**
- * auth.js — Authentication (Email, Google & Apple OAuth), validation, password strength, guards, profile & members
+ * auth.js — Firebase Auth (Google, Apple, Email/Password), verification, guards, profile & members
  */
 (function () {
   'use strict';
 
   const {
-    STORAGE_KEYS,
     TECH_UNIVERSITY_COLLEGES,
-    readStorage,
-    writeStorage,
-    generateId,
     escapeHTML,
+    getDateMillis,
     formatDateArabic,
     getSession,
+    setSessionCache,
+    waitForClubFirebase,
     showAlert,
     populateCollegeDepartmentSelects,
     renderNavbar
   } = window.ClubPortal;
 
   const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-  function hashPassword(plain) {
-    let hash = 2166136261;
-    for (let i = 0; i < plain.length; i += 1) {
-      hash ^= plain.charCodeAt(i);
-      hash = Math.imul(hash, 16777619);
-    }
-    return `h_${(hash >>> 0).toString(16)}_${plain.length}`;
-  }
 
   function evaluatePasswordStrength(password) {
     if (!password) {
@@ -49,174 +39,182 @@
     return { level: 'strong', label: 'قوية — كلمة مرور آمنة' };
   }
 
-  function clearSession() {
-    localStorage.removeItem(STORAGE_KEYS.SESSION);
+  function mapAuthError(err, providerLabel = '') {
+    const code = err?.code || '';
+    if (code === 'auth/popup-closed-by-user') {
+      return 'تم إغلاق نافذة تسجيل الدخول قبل إتمام العملية.';
+    }
+    if (code === 'auth/popup-blocked') {
+      return 'قام المتصفح بحظر النافذة المنبثقة. يرجى السماح بالنوافذ المنبثقة والمحاولة مجدداً.';
+    }
+    if (code === 'auth/operation-not-allowed') {
+      if (providerLabel) {
+        return `مزود تسجيل الدخول (${providerLabel}) غير مفعّل بعد في Firebase Console. يرجى تفعيله من تبويب Authentication > Sign-in method.`;
+      }
+      return 'تسجيل الدخول بالبريد وكلمة المرور غير مفعّل بعد في Firebase Console. يرجى تفعيل Email/Password من Authentication > Sign-in method، أو استخدم تسجيل الدخول عبر Google.';
+    }
+    if (code === 'auth/unauthorized-domain') {
+      return 'هذا النطاق غير مضاف إلى النطاقات المصرح بها في إعدادات Firebase Authentication.';
+    }
+    if (code === 'auth/email-already-in-use') {
+      return 'هذا البريد الإلكتروني مسجل مسبقاً. يرجى تسجيل الدخول بدلاً من ذلك.';
+    }
+    if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+      return 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
+    }
+    if (code === 'auth/weak-password') {
+      return 'كلمة المرور ضعيفة جداً. يجب أن تكون 8 أحرف على الأقل.';
+    }
+    if (code === 'auth/account-exists-with-different-credential') {
+      return 'يوجد حساب مسجل بنفس البريد الإلكتروني عبر مزود دخول مختلف.';
+    }
+    if (code === 'auth/too-many-requests') {
+      return 'تم تجاوز الحد المسموح من المحاولات مؤقتاً. يرجى الانتظار قليلاً ثم المحاولة.';
+    }
+    return err instanceof Error && err.message ? err.message : 'حدث خطأ غير متوقع أثناء المصادقة.';
   }
 
-  function saveSession(user) {
-    const sessionData = {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      accountType: user.accountType,
-      college: user.college || '',
-      department: user.department || '',
-      faculty: user.faculty || '',
-      authProvider: user.authProvider || 'local',
-      isAdmin: Boolean(user.isAdmin)
-    };
-    writeStorage(STORAGE_KEYS.SESSION, sessionData);
-    return sessionData;
-  }
-
-  function completeRedirect(user) {
+  function completeRedirect(session) {
     const params = new URLSearchParams(window.location.search);
     const redirect = params.get('redirect');
-    if (redirect && /^[a-zA-Z0-9_-]+\.html$/.test(redirect)) {
+    if (redirect && /^[a-zA-Z0-9_-]+\.html(\?[a-zA-Z0-9_=&%-]+)?$/.test(redirect)) {
       window.location.href = redirect;
-    } else if (user.isAdmin) {
+    } else if (session && session.isAdmin) {
       window.location.href = 'dashboard.html';
     } else {
       window.location.href = 'profile.html';
     }
   }
 
-  function initOAuthButtons(alertBox, getRegistrationExtras) {
-    const googleBtn = document.getElementById('google-login-btn');
-    const appleBtn = document.getElementById('apple-login-btn');
-    if (!googleBtn && !appleBtn) return;
+  function renderVerificationActions(container, fb, user, onVerifiedSuccess) {
+    if (!container || !user) return;
+    container.innerHTML = `
+      <div class="alert alert-success" role="status" style="display:flex;flex-direction:column;gap:0.75rem;">
+        <p style="margin:0;">
+          تم إرسال رابط تفعيل إلى بريدك الإلكتروني (<strong>${escapeHTML(user.email || '')}</strong>).
+          افتح الرابط في بريدك ثم اضغط على زر التحقق للمتابعة.
+        </p>
+        <div style="display:flex;flex-wrap:wrap;gap:0.65rem;">
+          <button type="button" id="check-verified-btn" class="btn btn-sm btn-primary">لقد قمت بتفعيل البريد — متابعة</button>
+          <button type="button" id="resend-verified-btn" class="btn btn-sm btn-outline">إعادة إرسال رابط التفعيل</button>
+        </div>
+      </div>
+    `;
 
-    let activeListener = false;
+    const checkBtn = document.getElementById('check-verified-btn');
+    const resendBtn = document.getElementById('resend-verified-btn');
 
-    function attachMessageListener() {
-      if (activeListener) return;
-      activeListener = true;
-
-      window.addEventListener('message', (event) => {
-        const origin = event.origin || '';
-        const isTrustedOrigin =
-          origin === window.location.origin ||
-          origin.endsWith('.run.app') ||
-          origin.includes('localhost') ||
-          origin.includes('127.0.0.1');
-
-        if (!isTrustedOrigin || !event.data || typeof event.data !== 'object') {
-          return;
-        }
-
-        if (event.data.type === 'OAUTH_AUTH_ERROR') {
-          showAlert(
-            alertBox,
-            event.data.message || 'تعذر إتمام تسجيل الدخول عبر المزود الخارجي.',
-            'error'
-          );
-          return;
-        }
-
-        if (event.data.type === 'OAUTH_AUTH_SUCCESS' && event.data.profile) {
-          const { name, email, providerId } = event.data.profile;
-          const provider = event.data.provider || 'oauth';
-          const normalizedEmail = String(email || '').trim().toLowerCase();
-          if (!normalizedEmail) {
-            showAlert(alertBox, 'لم يتم استلام البريد الإلكتروني من الحساب.', 'error');
-            return;
-          }
-
-          const extras = typeof getRegistrationExtras === 'function' ? getRegistrationExtras() : {};
-          const users = readStorage(STORAGE_KEYS.USERS, []);
-          let user = users.find((u) => u.email.toLowerCase() === normalizedEmail);
-
-          if (!user) {
-            const college = extras.college || '';
-            const department = extras.department || '';
-            const faculty =
-              college && department ? `${college} — ${department}` : college || department || '';
-
-            user = {
-              id: generateId('user'),
-              name: name || normalizedEmail.split('@')[0],
-              email: normalizedEmail,
-              passwordHash: '',
-              authProvider: provider,
-              providerId: providerId || '',
-              accountType: extras.accountType || 'طالب',
-              college,
-              department,
-              faculty,
-              isAdmin: Boolean(extras.isAdmin),
-              createdAt: new Date().toISOString()
-            };
-            users.push(user);
-            writeStorage(STORAGE_KEYS.USERS, users);
-          }
-
-          saveSession(user);
+    if (checkBtn) {
+      checkBtn.addEventListener('click', async () => {
+        checkBtn.disabled = true;
+        try {
+          const session = await fb.refreshSession();
+          setSessionCache(session);
           renderNavbar();
-          completeRedirect(user);
+          if (fb.auth.currentUser && fb.auth.currentUser.emailVerified) {
+            if (typeof onVerifiedSuccess === 'function') {
+              onVerifiedSuccess(session);
+            } else {
+              completeRedirect(session);
+            }
+          } else {
+            showAlert(container, 'لم يتم تفعيل البريد الإلكتروني بعد. افتح الرسالة في بريدك واضغط رابط التفعيل أولاً.', 'error');
+          }
+        } catch (err) {
+          showAlert(container, mapAuthError(err), 'error');
+        } finally {
+          if (checkBtn) checkBtn.disabled = false;
         }
       });
     }
 
-    async function launchOAuth(provider) {
+    if (resendBtn) {
+      resendBtn.addEventListener('click', async () => {
+        resendBtn.disabled = true;
+        try {
+          if (fb.auth.currentUser) {
+            await fb.authFns.sendEmailVerification(fb.auth.currentUser);
+          }
+          showAlert(container, 'تمت إعادة إرسال رابط التفعيل إلى بريدك الإلكتروني.', 'success');
+        } catch (err) {
+          showAlert(container, mapAuthError(err), 'error');
+        } finally {
+          if (resendBtn) resendBtn.disabled = false;
+        }
+      });
+    }
+  }
+
+  function initOAuthButtons(fb, alertBox, getRegistrationExtras) {
+    const googleBtn = document.getElementById('google-login-btn');
+    const appleBtn = document.getElementById('apple-login-btn');
+    if (!googleBtn && !appleBtn) return;
+
+    async function launchProvider(providerName) {
       showAlert(alertBox, '');
-      if (window.location.protocol === 'file:') {
-        showAlert(
-          alertBox,
-          'تسجيل الدخول عبر Google وApple يتطلب تشغيل البوابة عبر خادم الويب (http/https) وتهيئة مفاتيح OAuth.',
-          'error'
-        );
-        return;
+      const { signInWithPopup, GoogleAuthProvider, OAuthProvider, sendEmailVerification } = fb.authFns;
+
+      let provider;
+      if (providerName === 'google') {
+        provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+      } else {
+        provider = new OAuthProvider('apple.com');
+        provider.addScope('email');
+        provider.addScope('name');
       }
 
-      attachMessageListener();
-
       try {
-        const resp = await fetch(`/api/auth/${provider}/url`);
-        const data = await resp.json();
-        if (!resp.ok || !data.url) {
-          showAlert(
-            alertBox,
-            data.error || `تسجيل الدخول عبر ${provider === 'google' ? 'Google' : 'Apple'} غير مفعّل حالياً.`,
-            'error'
-          );
+        const cred = await signInWithPopup(fb.auth, provider);
+        const extras = typeof getRegistrationExtras === 'function' ? getRegistrationExtras() : {};
+
+        if (!cred.user.emailVerified) {
+          try {
+            sessionStorage.setItem(
+              `pending_profile_${cred.user.uid}`,
+              JSON.stringify({
+                ...extras,
+                authProvider: providerName,
+                email: cred.user.email || '',
+                name: cred.user.displayName || ''
+              })
+            );
+            await sendEmailVerification(cred.user);
+          } catch {
+            // Ignore secondary email trigger failure
+          }
+          renderVerificationActions(alertBox, fb, cred.user);
           return;
         }
 
-        const popup = window.open(
-          data.url,
-          `${provider}_oauth_popup`,
-          'width=560,height=680,scrollbars=yes,resizable=yes'
-        );
-        if (!popup) {
-          showAlert(
-            alertBox,
-            'قام المتصفح بحظر النافذة المنبثقة. يرجى السماح بالنوافذ المنبثقة لهذا الموقع والمحاولة مجدداً.',
-            'error'
-          );
-        }
-      } catch {
-        showAlert(
-          alertBox,
-          'تعذر الاتصال بخادم المصادقة. تأكد من تشغيل الخادم وإعداد بيانات OAuth.',
-          'error'
-        );
+        await fb.syncProfileForVerifiedUser(cred.user, {
+          ...extras,
+          authProvider: providerName
+        });
+        const session = await fb.refreshSession();
+        setSessionCache(session);
+        renderNavbar();
+        completeRedirect(session);
+      } catch (err) {
+        showAlert(alertBox, mapAuthError(err, providerName === 'google' ? 'Google' : 'Apple'), 'error');
       }
     }
 
     if (googleBtn) {
-      googleBtn.addEventListener('click', () => launchOAuth('google'));
+      googleBtn.addEventListener('click', () => launchProvider('google'));
     }
     if (appleBtn) {
-      appleBtn.addEventListener('click', () => launchOAuth('apple'));
+      appleBtn.addEventListener('click', () => launchProvider('apple'));
     }
   }
 
-  function enforcePageGuards() {
+  function enforcePageGuards(fb) {
     const page = window.location.pathname.split('/').pop() || 'index.html';
-    const session = getSession();
+    const session = fb.getSession();
+    const isVerifiedSession = Boolean(session && session.uid && session.emailVerified);
 
     if (page === 'profile.html') {
-      if (!session) {
+      if (!isVerifiedSession) {
         window.location.replace('login.html?redirect=profile.html');
         return false;
       }
@@ -224,7 +222,7 @@
     }
 
     if (page === 'dashboard.html' || page === 'add-event.html') {
-      if (!session) {
+      if (!isVerifiedSession) {
         window.location.replace(`login.html?redirect=${encodeURIComponent(page)}`);
         return false;
       }
@@ -254,7 +252,7 @@
     return true;
   }
 
-  function initLoginPage() {
+  function initLoginPage(fb) {
     const form = document.getElementById('login-form');
     if (!form) return;
 
@@ -264,9 +262,9 @@
     const emailErr = document.getElementById('login-email-error');
     const passErr = document.getElementById('login-password-error');
 
-    initOAuthButtons(alertBox);
+    initOAuthButtons(fb, alertBox);
 
-    form.addEventListener('submit', (e) => {
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
       showAlert(alertBox, '');
       emailErr.textContent = '';
@@ -286,34 +284,29 @@
       }
       if (!valid) return;
 
-      const users = readStorage(STORAGE_KEYS.USERS, []);
-      const existingByEmail = users.find((u) => u.email.toLowerCase() === email);
-      if (existingByEmail && existingByEmail.authProvider && existingByEmail.authProvider !== 'local' && !existingByEmail.passwordHash) {
-        showAlert(
-          alertBox,
-          `هذا الحساب مسجل عبر ${existingByEmail.authProvider === 'google' ? 'Google' : 'Apple'}. يرجى استخدام زر الدخول المناسب بالأسفل.`,
-          'error'
-        );
-        return;
+      const submitBtn = form.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
+
+      try {
+        const cred = await fb.authFns.signInWithEmailAndPassword(fb.auth, email, password);
+        if (!cred.user.emailVerified) {
+          renderVerificationActions(alertBox, fb, cred.user);
+          return;
+        }
+        await fb.syncProfileForVerifiedUser(cred.user);
+        const session = await fb.refreshSession();
+        setSessionCache(session);
+        renderNavbar();
+        completeRedirect(session);
+      } catch (err) {
+        showAlert(alertBox, mapAuthError(err), 'error');
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
       }
-
-      const hashed = hashPassword(password);
-      const matched = users.find(
-        (u) => u.email.toLowerCase() === email && u.passwordHash === hashed
-      );
-
-      if (!matched) {
-        showAlert(alertBox, 'البريد الإلكتروني أو كلمة المرور غير صحيحة.', 'error');
-        return;
-      }
-
-      saveSession(matched);
-      renderNavbar();
-      completeRedirect(matched);
     });
   }
 
-  function initRegisterPage() {
+  function initRegisterPage(fb) {
     const form = document.getElementById('register-form');
     if (!form) return;
 
@@ -325,8 +318,6 @@
     const accountTypeSelect = document.getElementById('reg-account-type');
     const collegeSelect = document.getElementById('reg-college');
     const departmentSelect = document.getElementById('reg-department');
-    const adminOptionWrap = document.getElementById('admin-role-wrap');
-    const adminCheckbox = document.getElementById('reg-is-admin');
 
     const nameErr = document.getElementById('reg-name-error');
     const emailErr = document.getElementById('reg-email-error');
@@ -340,31 +331,11 @@
 
     populateCollegeDepartmentSelects(collegeSelect, departmentSelect);
 
-    initOAuthButtons(alertBox, () => ({
+    initOAuthButtons(fb, alertBox, () => ({
       accountType: accountTypeSelect ? accountTypeSelect.value : 'طالب',
       college: collegeSelect ? collegeSelect.value : '',
-      department: departmentSelect ? departmentSelect.value : '',
-      isAdmin: Boolean(
-        accountTypeSelect &&
-          accountTypeSelect.value === 'عضو نادي' &&
-          adminCheckbox &&
-          adminCheckbox.checked
-      )
+      department: departmentSelect ? departmentSelect.value : ''
     }));
-
-    function updateAdminVisibility() {
-      if (!adminOptionWrap || !accountTypeSelect) return;
-      const isClubMember = accountTypeSelect.value === 'عضو نادي';
-      adminOptionWrap.style.display = isClubMember ? 'flex' : 'none';
-      if (!isClubMember && adminCheckbox) {
-        adminCheckbox.checked = false;
-      }
-    }
-
-    if (accountTypeSelect) {
-      accountTypeSelect.addEventListener('change', updateAdminVisibility);
-      updateAdminVisibility();
-    }
 
     if (passwordInput && strengthBar && strengthText) {
       passwordInput.addEventListener('input', () => {
@@ -374,7 +345,7 @@
       });
     }
 
-    form.addEventListener('submit', (e) => {
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
       showAlert(alertBox, '');
       nameErr.textContent = '';
@@ -388,19 +359,18 @@
       const email = emailInput.value.trim().toLowerCase();
       const password = passwordInput.value;
       const confirm = confirmInput.value;
-      const accountType = accountTypeSelect.value;
+      const accountType = accountTypeSelect ? accountTypeSelect.value : 'طالب';
       const college = collegeSelect ? collegeSelect.value : '';
       const department = departmentSelect ? departmentSelect.value : '';
       const faculty = college && department ? `${college} — ${department}` : college;
-      const isAdmin = accountType === 'عضو نادي' && adminCheckbox && adminCheckbox.checked;
 
       let valid = true;
 
-      if (name.length < 3) {
-        nameErr.textContent = 'يرجى إدخال الاسم الكامل (3 أحرف على الأقل).';
+      if (name.length < 3 || name.length > 120) {
+        nameErr.textContent = 'يرجى إدخال الاسم الكامل (بين 3 و120 حرفاً).';
         valid = false;
       }
-      if (!EMAIL_REGEX.test(email)) {
+      if (!EMAIL_REGEX.test(email) || email.length > 160) {
         emailErr.textContent = 'صيغة البريد الإلكتروني غير صحيحة.';
         valid = false;
       }
@@ -422,54 +392,69 @@
       }
       if (!valid) return;
 
-      const users = readStorage(STORAGE_KEYS.USERS, []);
-      const duplicate = users.some((u) => u.email.toLowerCase() === email);
-      if (duplicate) {
-        emailErr.textContent = 'هذا البريد الإلكتروني مسجل مسبقاً. يرجى تسجيل الدخول.';
-        showAlert(alertBox, 'لا يمكن إنشاء حساب ببريد إلكتروني مسجل مسبقاً.', 'error');
-        return;
+      const submitBtn = form.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
+
+      try {
+        const { createUserWithEmailAndPassword, updateProfile, sendEmailVerification } = fb.authFns;
+        const cred = await createUserWithEmailAndPassword(fb.auth, email, password);
+
+        await updateProfile(cred.user, { displayName: name });
+        try {
+          sessionStorage.setItem(
+            `pending_profile_${cred.user.uid}`,
+            JSON.stringify({
+              name,
+              email,
+              accountType,
+              college,
+              department,
+              faculty,
+              authProvider: 'local'
+            })
+          );
+        } catch {
+          // Ignore sessionStorage failures
+        }
+
+        await sendEmailVerification(cred.user);
+        renderVerificationActions(alertBox, fb, cred.user, (session) => {
+          window.location.href = session && session.isAdmin ? 'dashboard.html' : 'profile.html';
+        });
+      } catch (err) {
+        showAlert(alertBox, mapAuthError(err), 'error');
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
       }
-
-      const newUser = {
-        id: generateId('user'),
-        name,
-        email,
-        passwordHash: hashPassword(password),
-        authProvider: 'local',
-        accountType,
-        college,
-        department,
-        faculty,
-        isAdmin,
-        createdAt: new Date().toISOString()
-      };
-
-      users.push(newUser);
-      writeStorage(STORAGE_KEYS.USERS, users);
-      saveSession(newUser);
-      renderNavbar();
-
-      window.location.href = newUser.isAdmin ? 'dashboard.html' : 'profile.html';
     });
   }
 
-  function initProfilePage() {
+  async function initProfilePage(fb) {
     const profileRoot = document.getElementById('profile-info-container');
     const regListRoot = document.getElementById('profile-registrations-container');
     if (!profileRoot || !regListRoot) return;
 
-    const session = getSession();
-    if (!session) return;
+    const session = fb.getSession();
+    if (!session || !session.emailVerified) return;
 
-    function renderProfileCard() {
-      const users = readStorage(STORAGE_KEYS.USERS, []);
-      const currentSession = getSession() || session;
-      const fullUser = users.find((u) => u.id === currentSession.id) || currentSession;
+    const {
+      collection,
+      doc,
+      getDocs,
+      writeBatch,
+      runTransaction,
+      query,
+      where,
+      limit,
+      serverTimestamp
+    } = fb.firestoreFns;
 
+    async function renderProfileCard() {
+      const currentSession = fb.getSession() || session;
       const providerLabel =
-        fullUser.authProvider === 'google'
+        currentSession.authProvider === 'google'
           ? 'Google'
-          : fullUser.authProvider === 'apple'
+          : currentSession.authProvider === 'apple'
             ? 'Apple'
             : '';
 
@@ -477,21 +462,21 @@
         <div class="card">
           <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;">
             <div>
-              <h2>${escapeHTML(fullUser.name)}</h2>
+              <h2>${escapeHTML(currentSession.name)}</h2>
               <p class="meta-line" style="margin-top:0.35rem;">
-                <span>${escapeHTML(fullUser.email)}</span>
+                <span>${escapeHTML(currentSession.email)}</span>
                 <span class="meta-sep" aria-hidden="true">·</span>
-                <span>${escapeHTML(fullUser.accountType)}</span>
+                <span>${escapeHTML(currentSession.accountType)}</span>
                 ${providerLabel ? `<span class="meta-sep" aria-hidden="true">·</span><span>دخول عبر ${providerLabel}</span>` : ''}
               </p>
               ${
-                fullUser.college || fullUser.faculty
-                  ? `<p class="text-muted" style="margin-top:0.35rem;font-size:0.93rem;">${escapeHTML(fullUser.faculty || fullUser.college)}</p>`
+                currentSession.college || currentSession.faculty
+                  ? `<p class="text-muted" style="margin-top:0.35rem;font-size:0.93rem;">${escapeHTML(currentSession.faculty || currentSession.college)}</p>`
                   : `<p class="text-muted" style="margin-top:0.35rem;font-size:0.9rem;">لم يتم تحديد الكلية والقسم بعد — يمكنك اختيارهما أدناه.</p>`
               }
             </div>
             <div style="display:flex;align-items:center;gap:0.65rem;flex-wrap:wrap;">
-              ${fullUser.isAdmin ? '<span class="badge-important">مشرف النادي</span><a href="dashboard.html" class="btn btn-sm btn-primary">لوحة التحكم</a>' : ''}
+              ${currentSession.isAdmin ? '<span class="badge-important">مشرف النادي</span><a href="dashboard.html" class="btn btn-sm btn-primary">لوحة التحكم</a>' : ''}
               <button type="button" id="profile-logout-btn" class="btn btn-sm btn-outline">تسجيل الخروج</button>
             </div>
           </div>
@@ -508,15 +493,16 @@
                 <select id="profile-department" required></select>
               </div>
             </div>
-            <button type="submit" class="btn btn-sm btn-primary" style="margin-top:0.5rem;">حفظ الكلية والقسم</button>
+            <button type="submit" id="save-academic-btn" class="btn btn-sm btn-primary" style="margin-top:0.5rem;">حفظ الكلية والقسم</button>
           </form>
         </div>
       `;
 
       const logoutBtn = document.getElementById('profile-logout-btn');
       if (logoutBtn) {
-        logoutBtn.addEventListener('click', () => {
-          clearSession();
+        logoutBtn.addEventListener('click', async () => {
+          await fb.authFns.signOut(fb.auth);
+          setSessionCache(null);
           window.location.href = 'login.html';
         });
       }
@@ -525,45 +511,85 @@
       const pDept = document.getElementById('profile-department');
       const pForm = document.getElementById('profile-academic-form');
       const pAlert = document.getElementById('profile-academic-alert');
+      const saveBtn = document.getElementById('save-academic-btn');
 
       populateCollegeDepartmentSelects(
         pCollege,
         pDept,
-        fullUser.college || '',
-        fullUser.department || ''
+        currentSession.college || '',
+        currentSession.department || ''
       );
 
       if (pForm) {
-        pForm.addEventListener('submit', (e) => {
+        pForm.addEventListener('submit', async (e) => {
           e.preventDefault();
-          const college = pCollege.value;
-          const department = pDept.value;
+          const college = pCollege.value.slice(0, 140);
+          const department = pDept.value.slice(0, 140);
           if (!college || !department) {
             showAlert(pAlert, 'يرجى اختيار الكلية والقسم معاً.', 'error');
             return;
           }
-          const faculty = `${college} — ${department}`;
-          const currentUsers = readStorage(STORAGE_KEYS.USERS, []);
-          const updatedUsers = currentUsers.map((u) =>
-            u.id === fullUser.id ? { ...u, college, department, faculty } : u
-          );
-          writeStorage(STORAGE_KEYS.USERS, updatedUsers);
-          saveSession({ ...fullUser, college, department, faculty });
-          renderProfileCard();
-          const newAlert = document.getElementById('profile-academic-alert');
-          showAlert(newAlert, 'تم تحديث بيانات الكلية والقسم بنجاح.', 'success');
+          const faculty = `${college} — ${department}`.slice(0, 280);
+          if (saveBtn) saveBtn.disabled = true;
+
+          const uid = currentSession.uid;
+          try {
+            const batch = writeBatch(fb.db);
+            batch.update(doc(fb.db, 'users', uid), {
+              college,
+              department,
+              faculty,
+              updatedAt: serverTimestamp()
+            });
+            batch.update(doc(fb.db, 'members_public', uid), {
+              college,
+              department,
+              updatedAt: serverTimestamp()
+            });
+            await batch.commit();
+
+            const updated = await fb.refreshSession();
+            setSessionCache(updated);
+            await renderProfileCard();
+            const newAlert = document.getElementById('profile-academic-alert');
+            showAlert(newAlert, 'تم تحديث بيانات الكلية والقسم بنجاح.', 'success');
+          } catch (error) {
+            try {
+              fb.handleFirestoreError(error, fb.OperationType.UPDATE, `users/${uid}`);
+            } catch {
+              showAlert(pAlert, 'تعذر حفظ التحديثات في قاعدة البيانات.', 'error');
+            }
+          } finally {
+            if (saveBtn) saveBtn.disabled = false;
+          }
         });
       }
     }
 
-    function renderUserRegistrations() {
-      const registrations = readStorage(STORAGE_KEYS.REGISTRATIONS, []);
-      const events = readStorage(STORAGE_KEYS.EVENTS, []);
-      const userRegs = registrations.filter(
-        (r) =>
-          r.userId === session.id ||
-          (r.studentEmail && r.studentEmail.toLowerCase() === session.email.toLowerCase())
-      );
+    async function renderUserRegistrations() {
+      regListRoot.innerHTML = '<p class="text-muted">جاري تحميل فعالياتك المسجلة...</p>';
+
+      let userRegs = [];
+      let events = [];
+
+      try {
+        const regQ = query(
+          collection(fb.db, 'registrations'),
+          where('userId', '==', session.uid),
+          limit(50)
+        );
+        const regSnap = await getDocs(regQ);
+        userRegs = regSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      } catch (error) {
+        fb.handleFirestoreError(error, fb.OperationType.LIST, 'registrations');
+      }
+
+      try {
+        const evSnap = await getDocs(query(collection(fb.db, 'events'), limit(100)));
+        events = evSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      } catch (error) {
+        fb.handleFirestoreError(error, fb.OperationType.LIST, 'events');
+      }
 
       if (userRegs.length === 0) {
         regListRoot.innerHTML = `
@@ -576,7 +602,11 @@
         return;
       }
 
-      const cardsHTML = userRegs
+      const sortedRegs = [...userRegs].sort(
+        (a, b) => getDateMillis(b.createdAt) - getDateMillis(a.createdAt)
+      );
+
+      const cardsHTML = sortedRegs
         .map((reg) => {
           const ev = events.find((item) => item.id === reg.eventId);
           const statusClass =
@@ -612,21 +642,44 @@
       regListRoot.innerHTML = `<div class="grid-2">${cardsHTML}</div>`;
 
       regListRoot.querySelectorAll('.cancel-reg-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', async () => {
           const regId = btn.getAttribute('data-reg-id');
-          const allRegs = readStorage(STORAGE_KEYS.REGISTRATIONS, []);
-          const updated = allRegs.filter((r) => r.id !== regId);
-          writeStorage(STORAGE_KEYS.REGISTRATIONS, updated);
-          renderUserRegistrations();
+          if (!regId) return;
+          btn.disabled = true;
+          try {
+            await runTransaction(fb.db, async (tx) => {
+              const regRef = doc(fb.db, 'registrations', regId);
+              const regSnap = await tx.get(regRef);
+              if (!regSnap.exists()) return;
+              const regData = regSnap.data();
+
+              if (regData.eventId) {
+                const evRef = doc(fb.db, 'events', regData.eventId);
+                const evSnap = await tx.get(evRef);
+                if (evSnap.exists() && regData.status !== 'مرفوض') {
+                  const curCount = Number(evSnap.data().registeredCount) || 0;
+                  tx.update(evRef, {
+                    registeredCount: Math.max(0, curCount - 1),
+                    updatedAt: serverTimestamp()
+                  });
+                }
+              }
+              tx.delete(regRef);
+            });
+            await renderUserRegistrations();
+          } catch (error) {
+            btn.disabled = false;
+            fb.handleFirestoreError(error, fb.OperationType.DELETE, `registrations/${regId}`);
+          }
         });
       });
     }
 
-    renderProfileCard();
-    renderUserRegistrations();
+    await renderProfileCard();
+    await renderUserRegistrations();
   }
 
-  function initMembersPage() {
+  async function initMembersPage(fb) {
     const container = document.getElementById('members-list-container');
     if (!container) return;
 
@@ -634,6 +687,7 @@
     const collegeFilterSelect = document.getElementById('members-college-filter');
     const filterButtons = document.querySelectorAll('[data-member-filter]');
     let currentFilter = 'الكل';
+    let cachedMembers = [];
 
     if (collegeFilterSelect) {
       const colleges = Object.keys(TECH_UNIVERSITY_COLLEGES);
@@ -646,11 +700,10 @@
     }
 
     function renderMembers() {
-      const users = readStorage(STORAGE_KEYS.USERS, []);
-      const query = searchInput ? searchInput.value.trim().toLowerCase() : '';
+      const queryText = searchInput ? searchInput.value.trim().toLowerCase() : '';
       const selectedCollege = collegeFilterSelect ? collegeFilterSelect.value : 'الكل';
 
-      if (users.length === 0) {
+      if (cachedMembers.length === 0) {
         container.innerHTML = `
           <div class="empty-state">
             <h3>لا يوجد أعضاء مسجلون بعد</h3>
@@ -661,14 +714,14 @@
         return;
       }
 
-      const filtered = users.filter((user) => {
+      const filtered = cachedMembers.filter((user) => {
         const matchesType = currentFilter === 'الكل' || user.accountType === currentFilter;
         const matchesCollege = selectedCollege === 'الكل' || user.college === selectedCollege;
         const matchesQuery =
-          !query ||
-          user.name.toLowerCase().includes(query) ||
-          (user.faculty && user.faculty.toLowerCase().includes(query)) ||
-          (user.department && user.department.toLowerCase().includes(query));
+          !queryText ||
+          (user.name && user.name.toLowerCase().includes(queryText)) ||
+          (user.college && user.college.toLowerCase().includes(queryText)) ||
+          (user.department && user.department.toLowerCase().includes(queryText));
         return matchesType && matchesCollege && matchesQuery;
       });
 
@@ -688,11 +741,10 @@
             <article class="card">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;">
                 <h3>${escapeHTML(member.name)}</h3>
-                ${member.isAdmin ? '<span class="badge-important">مشرف</span>' : ''}
+                <span class="badge-purple">${escapeHTML(member.accountType)}</span>
               </div>
               <p class="meta-line">
-                <span>${escapeHTML(member.accountType)}</span>
-                ${member.college ? `<span class="meta-sep" aria-hidden="true">·</span><span>${escapeHTML(member.college)}</span>` : ''}
+                ${member.college ? `<span>${escapeHTML(member.college)}</span>` : '<span>جامعة التكنولوجيا</span>'}
               </p>
               ${member.department ? `<p class="text-muted" style="font-size:0.88rem;">القسم: ${escapeHTML(member.department)}</p>` : ''}
               <p class="text-muted" style="font-size:0.86rem;">
@@ -719,10 +771,24 @@
       searchInput.addEventListener('input', renderMembers);
     }
 
-    renderMembers();
+    container.innerHTML = '<p class="text-muted">جاري تحميل قائمة الأعضاء...</p>';
+    try {
+      const { collection, getDocs, query, limit } = fb.firestoreFns;
+      const snap = await getDocs(query(collection(fb.db, 'members_public'), limit(100)));
+      cachedMembers = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => getDateMillis(b.createdAt) - getDateMillis(a.createdAt));
+      renderMembers();
+    } catch (error) {
+      try {
+        fb.handleFirestoreError(error, fb.OperationType.LIST, 'members_public');
+      } catch {
+        container.innerHTML = '<div class="alert alert-error">تعذر تحميل قائمة الأعضاء حالياً.</div>';
+      }
+    }
   }
 
-  function initContactPage() {
+  function initContactPage(fb) {
     const form = document.getElementById('contact-form');
     if (!form) return;
 
@@ -735,7 +801,7 @@
     const emailErr = document.getElementById('contact-email-error');
     const msgErr = document.getElementById('contact-message-error');
 
-    form.addEventListener('submit', (e) => {
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
       showAlert(alertBox, '');
       nameErr.textContent = '';
@@ -747,45 +813,61 @@
       const message = messageInput.value.trim();
       let valid = true;
 
-      if (name.length < 2) {
-        nameErr.textContent = 'يرجى إدخال الاسم.';
+      if (name.length < 2 || name.length > 120) {
+        nameErr.textContent = 'يرجى إدخال الاسم (بين 2 و120 حرفاً).';
         valid = false;
       }
-      if (!EMAIL_REGEX.test(email)) {
+      if (!EMAIL_REGEX.test(email) || email.length > 160) {
         emailErr.textContent = 'يرجى إدخال بريد إلكتروني صحيح.';
         valid = false;
       }
-      if (message.length < 10) {
-        msgErr.textContent = 'يرجى كتابة رسالة لا تقل عن 10 أحرف.';
+      if (message.length < 10 || message.length > 2000) {
+        msgErr.textContent = 'يرجى كتابة رسالة بين 10 و2000 حرف.';
         valid = false;
       }
       if (!valid) return;
 
-      const messages = readStorage(STORAGE_KEYS.MESSAGES, []);
-      messages.push({
-        id: generateId('msg'),
-        name,
-        email,
-        message,
-        createdAt: new Date().toISOString()
-      });
-      writeStorage(STORAGE_KEYS.MESSAGES, messages);
+      const submitBtn = form.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
 
-      form.reset();
-      showAlert(alertBox, 'تم إرسال رسالتك بنجاح! سيتواصل معك فريق النادي في أقرب وقت.', 'success');
+      try {
+        const { collection, doc, setDoc, serverTimestamp } = fb.firestoreFns;
+        const msgRef = doc(collection(fb.db, 'contact_messages'));
+        await setDoc(msgRef, {
+          name,
+          email,
+          message,
+          createdAt: serverTimestamp()
+        });
+        form.reset();
+        showAlert(alertBox, 'تم إرسال رسالتك بنجاح! سيتواصل معك فريق النادي في أقرب وقت.', 'success');
+      } catch (error) {
+        try {
+          fb.handleFirestoreError(error, fb.OperationType.CREATE, 'contact_messages');
+        } catch {
+          showAlert(alertBox, 'تعذر إرسال الرسالة حالياً. يرجى المحاولة مجدداً.', 'error');
+        }
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
     });
   }
 
-  document.addEventListener('DOMContentLoaded', () => {
-    const allowed = enforcePageGuards();
-    window.ClubAuthAllowed = allowed;
-    initLoginPage();
-    initRegisterPage();
-    if (allowed) {
-      initProfilePage();
+  document.addEventListener('DOMContentLoaded', async () => {
+    try {
+      const fb = await waitForClubFirebase();
+      const allowed = enforcePageGuards(fb);
+      window.ClubAuthAllowed = allowed;
+      initLoginPage(fb);
+      initRegisterPage(fb);
+      if (allowed) {
+        await initProfilePage(fb);
+      }
+      await initMembersPage(fb);
+      initContactPage(fb);
+    } catch (err) {
+      console.error('Firebase auth init error:', err);
     }
-    initMembersPage();
-    initContactPage();
   });
 
   window.ClubAuth = {

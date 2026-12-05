@@ -1,0 +1,306 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Startup connection check document
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // --- Shared Hardened Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 'darweshmohammed665@gmail.com' && request.auth.token.email_verified == true)
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'accountType', 'authProvider', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'name', 'email', 'accountType', 'college', 'department', 'faculty', 'authProvider', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.accountType in ['طالب', 'عضو نادي'] &&
+        data.authProvider in ['local', 'google', 'apple'] &&
+        (!('college' in data) || (data.college is string && data.college.size() <= 140)) &&
+        (!('department' in data) || (data.department is string && data.department.size() <= 140)) &&
+        (!('faculty' in data) || (data.faculty is string && data.faculty.size() <= 280)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMemberPublic(data) {
+      return data.keys().hasAll(['uid', 'name', 'accountType', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'name', 'accountType', 'college', 'department', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.accountType in ['طالب', 'عضو نادي'] &&
+        (!('college' in data) || (data.college is string && data.college.size() <= 140)) &&
+        (!('department' in data) || (data.department is string && data.department.size() <= 140)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'grantedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'grantedBy', 'createdAt']) &&
+        data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 &&
+        data.grantedBy is string && data.grantedBy.size() > 0 && data.grantedBy.size() <= 128 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidClubEvent(data) {
+      return data.keys().hasAll(['name', 'description', 'type', 'date', 'location', 'maxAttendees', 'registeredCount', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'description', 'type', 'date', 'location', 'maxAttendees', 'registeredCount', 'image', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 3 && data.name.size() <= 160 &&
+        data.description is string && data.description.size() >= 10 && data.description.size() <= 3000 &&
+        data.type in ['ورشة', 'ندوة', 'مسابقة', 'رحلة'] &&
+        data.date is string && data.date.size() >= 10 && data.date.size() <= 40 &&
+        data.location is string && data.location.size() >= 2 && data.location.size() <= 180 &&
+        data.maxAttendees is int && data.maxAttendees >= 1 && data.maxAttendees <= 10000 &&
+        data.registeredCount is int && data.registeredCount >= 0 && data.registeredCount <= data.maxAttendees &&
+        (!('image' in data) || (data.image is string && data.image.size() <= 650000)) &&
+        data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRegistration(data) {
+      return data.keys().hasAll(['eventId', 'eventName', 'userId', 'studentName', 'studentEmail', 'studentPhone', 'college', 'department', 'faculty', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['eventId', 'eventName', 'userId', 'studentName', 'studentEmail', 'studentPhone', 'college', 'department', 'faculty', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.eventId) &&
+        data.eventName is string && data.eventName.size() >= 1 && data.eventName.size() <= 160 &&
+        data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+        data.studentName is string && data.studentName.size() >= 3 && data.studentName.size() <= 120 &&
+        data.studentEmail is string && data.studentEmail.size() >= 3 && data.studentEmail.size() <= 160 &&
+        data.studentPhone is string && data.studentPhone.size() >= 8 && data.studentPhone.size() <= 20 &&
+        data.college is string && data.college.size() >= 2 && data.college.size() <= 140 &&
+        data.department is string && data.department.size() >= 2 && data.department.size() <= 140 &&
+        data.faculty is string && data.faculty.size() >= 2 && data.faculty.size() <= 280 &&
+        data.status in ['قيد المراجعة', 'مقبول', 'مرفوض'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClubNews(data) {
+      return data.keys().hasAll(['title', 'content', 'authorId', 'createdAt']) &&
+        data.keys().hasOnly(['title', 'content', 'authorId', 'createdAt']) &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 180 &&
+        data.content is string && data.content.size() >= 6 && data.content.size() <= 2500 &&
+        data.authorId is string && data.authorId.size() > 0 && data.authorId.size() <= 128 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll(['name', 'email', 'message', 'createdAt']) &&
+        data.keys().hasOnly(['name', 'email', 'message', 'createdAt']) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.message is string && data.message.size() >= 10 && data.message.size() <= 2000 &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Private user profiles (PII protected)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || existing().uid == request.auth.uid);
+      allow create: if isValidId(userId) &&
+        isVerifiedUser() &&
+        isOwner(userId) &&
+        isValidUserPrivate(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isVerifiedUser() &&
+        isValidUserPrivate(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'college', 'department', 'faculty', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // 2. Public member directory (Zero PII)
+    match /members_public/{userId} {
+      allow get: if isValidId(userId);
+      allow list: if true;
+      allow create: if isValidId(userId) &&
+        isVerifiedUser() &&
+        isOwner(userId) &&
+        isValidMemberPublic(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isVerifiedUser() &&
+        isValidMemberPublic(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'college', 'department', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // 3. Trusted admin markers
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isSignedIn() && (isOwner(adminId) || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || existing().uid == request.auth.uid);
+      allow create: if isValidId(adminId) &&
+        isAdmin() &&
+        isValidAdminRecord(incoming()) &&
+        incoming().uid == adminId &&
+        incoming().grantedBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(adminId) && isAdmin() && adminId != request.auth.uid;
+    }
+
+    // 4. Club Events with atomic registeredCount
+    match /events/{eventId} {
+      allow get: if isValidId(eventId);
+      allow list: if true;
+      allow create: if isValidId(eventId) &&
+        isAdmin() &&
+        isValidClubEvent(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().registeredCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(eventId) &&
+        isSignedIn() &&
+        isValidClubEvent(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isVerifiedUser() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['registeredCount', 'updatedAt']) &&
+            incoming().registeredCount == existing().registeredCount + 1 &&
+            !exists(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)) &&
+            existsAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid))
+          ) ||
+          (
+            isVerifiedUser() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['registeredCount', 'updatedAt']) &&
+            incoming().registeredCount == existing().registeredCount - 1 &&
+            exists(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)) &&
+            get(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.status != 'مرفوض' &&
+            !existsAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid))
+          )
+        );
+      allow delete: if isValidId(eventId) && isAdmin();
+    }
+
+    // 5. Event Registrations (PII protected, deterministic ID, atomic with event seat count)
+    match /registrations/{registrationId} {
+      allow get: if isValidId(registrationId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(registrationId) &&
+        isVerifiedUser() &&
+        isValidRegistration(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        registrationId == (incoming().eventId + '_' + request.auth.uid) &&
+        incoming().status == 'قيد المراجعة' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/events/$(incoming().eventId)) &&
+        getAfter(/databases/$(database)/documents/events/$(incoming().eventId)).data.registeredCount ==
+          get(/databases/$(database)/documents/events/$(incoming().eventId)).data.registeredCount + 1;
+      allow update: if isValidId(registrationId) &&
+        isAdmin() &&
+        isValidRegistration(incoming()) &&
+        incoming().eventId == existing().eventId &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(registrationId) &&
+        isSignedIn() &&
+        (
+          isAdmin() ||
+          (
+            isVerifiedUser() &&
+            existing().userId == request.auth.uid &&
+            (
+              existing().status == 'مرفوض' ||
+              !exists(/databases/$(database)/documents/events/$(existing().eventId)) ||
+              getAfter(/databases/$(database)/documents/events/$(existing().eventId)).data.registeredCount ==
+                get(/databases/$(database)/documents/events/$(existing().eventId)).data.registeredCount - 1
+            )
+          )
+        );
+    }
+
+    // 6. Club News
+    match /news/{newsId} {
+      allow get: if isValidId(newsId);
+      allow list: if true;
+      allow create: if isValidId(newsId) &&
+        isAdmin() &&
+        isValidClubNews(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(newsId) &&
+        isAdmin() &&
+        isValidClubNews(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content']);
+      allow delete: if isValidId(newsId) && isAdmin();
+    }
+
+    // 7. Contact Messages (PII protected, public write validated, admin read)
+    match /contact_messages/{messageId} {
+      allow get: if isValidId(messageId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(messageId) &&
+        isValidContactMessage(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(messageId) && isAdmin();
+    }
+  }
+}

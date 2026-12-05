@@ -1,39 +1,8 @@
 /**
- * main.js — Shared layout (Navbar & Footer), localStorage helpers, and common utilities
+ * main.js — Shared layout (Navbar & Footer), Firebase readiness bridge, and common utilities
  */
 (function () {
   'use strict';
-
-  const STORAGE_KEYS = {
-    USERS: 'club_users',
-    SESSION: 'club_session',
-    EVENTS: 'club_events',
-    REGISTRATIONS: 'club_registrations',
-    NEWS: 'club_news',
-    MESSAGES: 'club_messages'
-  };
-
-  function readStorage(key, fallback = []) {
-    try {
-      const raw = localStorage.getItem(key);
-      if (raw === null) return fallback;
-      const parsed = JSON.parse(raw);
-      return parsed === null ? fallback : parsed;
-    } catch {
-      return fallback;
-    }
-  }
-
-  function writeStorage(key, value) {
-    localStorage.setItem(key, JSON.stringify(value));
-  }
-
-  function generateId(prefix = 'id') {
-    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-      return `${prefix}_${crypto.randomUUID()}`;
-    }
-    return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
-  }
 
   function escapeHTML(value) {
     if (value === null || value === undefined) return '';
@@ -50,10 +19,24 @@
     return params.get(name);
   }
 
-  function formatDateArabic(dateString, includeTime = true) {
-    if (!dateString) return 'غير محدد';
-    const date = new Date(dateString);
-    if (Number.isNaN(date.getTime())) return escapeHTML(dateString);
+  function toDateObject(value) {
+    if (!value) return null;
+    if (value instanceof Date) return value;
+    if (typeof value.toDate === 'function') return value.toDate();
+    if (typeof value.seconds === 'number') return new Date(value.seconds * 1000);
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  function getDateMillis(value) {
+    const date = toDateObject(value);
+    return date ? date.getTime() : 0;
+  }
+
+  function formatDateArabic(dateValue, includeTime = true) {
+    if (!dateValue) return 'غير محدد';
+    const date = toDateObject(dateValue);
+    if (!date) return escapeHTML(String(dateValue));
     try {
       const options = includeTime
         ? { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }
@@ -69,10 +52,42 @@
     return path && path.length > 0 ? path : 'index.html';
   }
 
+  let activeSession = null;
+
+  function setSessionCache(session) {
+    activeSession = session && session.uid && session.emailVerified ? session : null;
+  }
+
   function getSession() {
-    const session = readStorage(STORAGE_KEYS.SESSION, null);
-    if (!session || typeof session !== 'object' || !session.id) return null;
-    return session;
+    return activeSession;
+  }
+
+  async function waitForClubFirebase() {
+    if (window.ClubFirebaseReady) {
+      const fb = await window.ClubFirebaseReady;
+      setSessionCache(fb.getSession());
+      return fb;
+    }
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        reject(new Error('تعذر تحميل خدمات Firebase. يرجى تحديث الصفحة.'));
+      }, 15000);
+
+      window.addEventListener(
+        'club-firebase-ready',
+        async () => {
+          clearTimeout(timer);
+          try {
+            const fb = await window.ClubFirebaseReady;
+            setSessionCache(fb.getSession());
+            resolve(fb);
+          } catch (err) {
+            reject(err);
+          }
+        },
+        { once: true }
+      );
+    });
   }
 
   function showAlert(container, message, type = 'error') {
@@ -97,8 +112,14 @@
     `;
   }
 
-  function handleNavbarLogout() {
-    localStorage.removeItem(STORAGE_KEYS.SESSION);
+  async function handleNavbarLogout() {
+    try {
+      const fb = await waitForClubFirebase();
+      await fb.authFns.signOut(fb.auth);
+    } catch (err) {
+      console.error('Logout error:', err);
+    }
+    setSessionCache(null);
     window.location.href = 'login.html';
   }
 
@@ -317,21 +338,32 @@
     }
   }
 
-  document.addEventListener('DOMContentLoaded', () => {
+  window.addEventListener('club-auth-changed', (event) => {
+    setSessionCache(event.detail);
+    renderNavbar();
+  });
+
+  document.addEventListener('DOMContentLoaded', async () => {
     renderNavbar();
     renderFooter();
+    try {
+      const fb = await waitForClubFirebase();
+      setSessionCache(fb.getSession());
+      renderNavbar();
+    } catch (err) {
+      console.error(err);
+    }
   });
 
   window.ClubPortal = {
-    STORAGE_KEYS,
     TECH_UNIVERSITY_COLLEGES,
-    readStorage,
-    writeStorage,
-    generateId,
     escapeHTML,
     getQueryParam,
+    getDateMillis,
     formatDateArabic,
     getSession,
+    setSessionCache,
+    waitForClubFirebase,
     showAlert,
     renderMediaFallbackHTML,
     populateCollegeDepartmentSelects,

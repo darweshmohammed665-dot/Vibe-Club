@@ -1,0 +1,141 @@
+{
+  "entities": {
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Private user account profile containing PII, readable only by owner or admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "accountType": { "type": "string", "enum": ["طالب", "عضو نادي"] },
+        "college": { "type": "string", "maxLength": 140 },
+        "department": { "type": "string", "maxLength": 140 },
+        "faculty": { "type": "string", "maxLength": 280 },
+        "authProvider": { "type": "string", "enum": ["local", "google", "apple"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email", "accountType", "authProvider", "createdAt", "updatedAt"]
+    },
+    "MemberPublic": {
+      "title": "MemberPublic",
+      "description": "Public non-PII club member directory card.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "accountType": { "type": "string", "enum": ["طالب", "عضو نادي"] },
+        "college": { "type": "string", "maxLength": 140 },
+        "department": { "type": "string", "maxLength": 140 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "accountType", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted admin role marker document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "grantedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "grantedBy", "createdAt"]
+    },
+    "ClubEvent": {
+      "title": "ClubEvent",
+      "description": "University club event published by admins.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 3000 },
+        "type": { "type": "string", "enum": ["ورشة", "ندوة", "مسابقة", "رحلة"] },
+        "date": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "location": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "maxAttendees": { "type": "integer" },
+        "registeredCount": { "type": "integer" },
+        "image": { "type": "string", "maxLength": 650000 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "description", "type", "date", "location", "maxAttendees", "registeredCount", "createdBy", "createdAt", "updatedAt"]
+    },
+    "EventRegistration": {
+      "title": "EventRegistration",
+      "description": "Student registration for a specific club event keyed by eventId_userId.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "eventName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "studentName": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "studentEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "studentPhone": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "college": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "department": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "faculty": { "type": "string", "minLength": 2, "maxLength": 280 },
+        "status": { "type": "string", "enum": ["قيد المراجعة", "مقبول", "مرفوض"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "eventName", "userId", "studentName", "studentEmail", "studentPhone", "college", "department", "faculty", "status", "createdAt", "updatedAt"]
+    },
+    "ClubNews": {
+      "title": "ClubNews",
+      "description": "Official club news announcement published by admins.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "content": { "type": "string", "minLength": 6, "maxLength": 2500 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "content", "authorId", "createdAt"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Contact inquiry submitted by portal visitors.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "message": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "message", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Private user profiles containing email PII, accessible only to owner or admins."
+    },
+    "/members_public/{userId}": {
+      "schema": { "$ref": "#/entities/MemberPublic" },
+      "description": "Public directory cards for club members without email/phone PII."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted admin role documents managed only by existing admins."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/ClubEvent" },
+      "description": "Club events catalog with atomic registeredCount seat tracking."
+    },
+    "/registrations/{registrationId}": {
+      "schema": { "$ref": "#/entities/EventRegistration" },
+      "description": "Event registrations scoped to owner or admins."
+    },
+    "/news/{newsId}": {
+      "schema": { "$ref": "#/entities/ClubNews" },
+      "description": "Club news feed published by admins."
+    },
+    "/contact_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Contact messages submitted from contact.html, readable only by admins."
+    }
+  }
+}
