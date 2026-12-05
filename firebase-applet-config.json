@@ -1,12 +1,10 @@
 {
-  "projectId": "gen-lang-client-0024315906",
-  "appId": "1:758296187274:web:5af602cc1da77937feb873",
-  "apiKey": "AIzaSyDQHUWL7_dajJ7V0__8TBvwecS9uiyiFWc",
-  "authDomain": "gen-lang-client-0024315906.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-53c69a38-13eb-4d8c-bdf7-125f90b13780",
-  "storageBucket": "gen-lang-client-0024315906.firebasestorage.app",
-  "messagingSenderId": "758296187274",
-  "measurementId": "",
-  "oAuthClientId": "758296187274-vh8ee1cqd3i37tn085bbltooql6t8blr.apps.googleusercontent.com",
-  "recaptchaSiteKey": ""
+  "projectId": "vibe-club-aad53",
+  "appId": "1:785738800886:web:faefb401d88d528da896d7",
+  "apiKey": "AIzaSyD99MLPpi0QyxW4kDNMvU17Zqa8pTraqWE",
+  "authDomain": "vibe-club-aad53.firebaseapp.com",
+  "firestoreDatabaseId": "(default)",
+  "storageBucket": "vibe-club-aad53.firebasestorage.app",
+  "messagingSenderId": "785738800886",
+  "measurementId": "G-ETLNER0RPJ"
 }
