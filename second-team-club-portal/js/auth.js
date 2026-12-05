@@ -187,11 +187,10 @@
           return;
         }
 
-        await fb.syncProfileForVerifiedUser(cred.user, {
+        const session = await fb.refreshSession({
           ...extras,
           authProvider: providerName
         });
-        const session = await fb.refreshSession();
         setSessionCache(session);
         renderNavbar();
         completeRedirect(session);
@@ -293,7 +292,6 @@
           renderVerificationActions(alertBox, fb, cred.user);
           return;
         }
-        await fb.syncProfileForVerifiedUser(cred.user);
         const session = await fb.refreshSession();
         setSessionCache(session);
         renderNavbar();
@@ -581,14 +579,23 @@
         const regSnap = await getDocs(regQ);
         userRegs = regSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
       } catch (error) {
-        fb.handleFirestoreError(error, fb.OperationType.LIST, 'registrations');
+        try {
+          fb.handleFirestoreError(error, fb.OperationType.LIST, 'registrations');
+        } catch {
+          regListRoot.innerHTML = '<div class="alert alert-error">تعذر تحميل الفعاليات المسجلة حالياً. تأكد من تفعيل قاعدة بيانات Firestore في المشروع.</div>';
+          return;
+        }
       }
 
       try {
         const evSnap = await getDocs(query(collection(fb.db, 'events'), limit(100)));
         events = evSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
       } catch (error) {
-        fb.handleFirestoreError(error, fb.OperationType.LIST, 'events');
+        try {
+          fb.handleFirestoreError(error, fb.OperationType.LIST, 'events');
+        } catch {
+          events = [];
+        }
       }
 
       if (userRegs.length === 0) {

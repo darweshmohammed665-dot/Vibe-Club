@@ -1,5 +1,5 @@
 /**
- * firebase-client.js — Firebase App, Auth, and Firestore (Enterprise named DB) initializer for Vanilla JS
+ * firebase-client.js — Firebase App, Auth, and Firestore initializer for Vanilla JS
  */
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import {
@@ -53,12 +53,16 @@ async function initClubFirebase() {
   const firebaseConfig = await resp.json();
 
   const app = initializeApp(firebaseConfig);
-  const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  const dbId = firebaseConfig.firestoreDatabaseId || '(default)';
+  const db = getFirestore(app, dbId);
   const auth = getAuth(app);
 
-  function handleFirestoreError(error, operationType, path) {
+  let dbReachable = true;
+  let lastDbError = '';
+
+  function buildErrorInfo(error, operationType, path) {
     const user = auth.currentUser;
-    const errInfo = {
+    return {
       error: error instanceof Error ? error.message : String(error),
       authInfo: {
         userId: user ? user.uid : null,
@@ -77,6 +81,10 @@ async function initClubFirebase() {
       operationType,
       path
     };
+  }
+
+  function handleFirestoreError(error, operationType, path) {
+    const errInfo = buildErrorInfo(error, operationType, path);
     console.error('Firestore Error: ', JSON.stringify(errInfo));
     throw new Error(JSON.stringify(errInfo));
   }
@@ -84,8 +92,13 @@ async function initClubFirebase() {
   async function testConnection() {
     try {
       await getDocFromServer(doc(db, 'test', 'connection'));
+      dbReachable = true;
+      lastDbError = '';
     } catch (error) {
-      if (error instanceof Error && error.message.includes('the client is offline')) {
+      const msg = error instanceof Error ? error.message : String(error);
+      if (msg.includes('the client is offline') || msg.includes('NOT_FOUND')) {
+        dbReachable = false;
+        lastDbError = msg;
         console.error('Please check your Firebase configuration.');
       }
     }
@@ -106,6 +119,7 @@ async function initClubFirebase() {
     if (user.email && user.email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL && user.emailVerified) {
       return true;
     }
+    if (!dbReachable) return false;
     try {
       const adminSnap = await getDoc(doc(db, 'admins', user.uid));
       return adminSnap.exists();
@@ -116,6 +130,9 @@ async function initClubFirebase() {
 
   async function syncProfileForVerifiedUser(user, overrides = null) {
     if (!user || !user.emailVerified) return null;
+    if (!dbReachable && lastDbError) {
+      throw new Error(lastDbError);
+    }
 
     const uid = user.uid;
     const userRef = doc(db, 'users', uid);
@@ -128,6 +145,8 @@ async function initClubFirebase() {
 
     if (userSnap.exists()) {
       const data = userSnap.data();
+      dbReachable = true;
+      lastDbError = '';
       return { id: uid, uid, ...data };
     }
 
@@ -179,6 +198,8 @@ async function initClubFirebase() {
       batch.set(userRef, privatePayload);
       batch.set(doc(db, 'members_public', uid), publicPayload);
       await batch.commit();
+      dbReachable = true;
+      lastDbError = '';
       try {
         sessionStorage.removeItem(`pending_profile_${uid}`);
       } catch {
@@ -201,16 +222,71 @@ async function initClubFirebase() {
     };
   }
 
-  async function buildSession(user) {
+  function withTimeout(promise, ms) {
+    return Promise.race([
+      promise,
+      new Promise((resolve) => setTimeout(() => resolve({ __timedOut: true }), ms))
+    ]);
+  }
+
+  async function buildSession(user, overrides = null) {
     if (!user) {
       currentSession = null;
       return null;
     }
 
-    const isAdmin = await checkIsAdmin(user);
+    const isBootstrappedAdmin =
+      Boolean(user.email && user.email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL && user.emailVerified);
+
+    let isAdmin = isBootstrappedAdmin;
     let profile = null;
-    if (user.emailVerified) {
-      profile = await syncProfileForVerifiedUser(user);
+
+    if (dbReachable) {
+      const syncTask = (async () => {
+        const [adminResult, profileResult] = await Promise.all([
+          isBootstrappedAdmin ? Promise.resolve(true) : checkIsAdmin(user),
+          user.emailVerified
+            ? syncProfileForVerifiedUser(user, overrides).catch((err) => {
+                dbReachable = false;
+                lastDbError = err instanceof Error ? err.message : String(err);
+                return null;
+              })
+            : Promise.resolve(null)
+        ]);
+        return { adminResult, profileResult };
+      })();
+
+      const raced = await withTimeout(syncTask, 2500);
+      if (raced && !raced.__timedOut) {
+        isAdmin = raced.adminResult;
+        profile = raced.profileResult;
+      } else {
+        // Firestore did not answer promptly (likely database not created yet); resolve Auth session immediately
+        dbReachable = false;
+        lastDbError = lastDbError || 'Firestore timeout';
+        syncTask.then(({ adminResult, profileResult }) => {
+          if (profileResult || adminResult !== isAdmin) {
+            dbReachable = true;
+            lastDbError = '';
+            currentSession = {
+              id: user.uid,
+              uid: user.uid,
+              name: profileResult?.name || user.displayName || user.email?.split('@')[0] || 'مستخدم',
+              email: profileResult?.email || user.email || '',
+              photoURL: user.photoURL || '',
+              emailVerified: Boolean(user.emailVerified),
+              accountType: profileResult?.accountType || (adminResult ? 'عضو نادي' : 'طالب'),
+              college: profileResult?.college || '',
+              department: profileResult?.department || '',
+              faculty: profileResult?.faculty || '',
+              authProvider: profileResult?.authProvider || detectProvider(user),
+              isAdmin: adminResult,
+              dbReachable: true
+            };
+            window.dispatchEvent(new CustomEvent('club-auth-changed', { detail: currentSession }));
+          }
+        }).catch(() => {});
+      }
     }
 
     currentSession = {
@@ -218,13 +294,15 @@ async function initClubFirebase() {
       uid: user.uid,
       name: profile?.name || user.displayName || user.email?.split('@')[0] || 'مستخدم',
       email: profile?.email || user.email || '',
+      photoURL: user.photoURL || '',
       emailVerified: Boolean(user.emailVerified),
-      accountType: profile?.accountType || 'طالب',
+      accountType: profile?.accountType || (isAdmin ? 'عضو نادي' : 'طالب'),
       college: profile?.college || '',
       department: profile?.department || '',
       faculty: profile?.faculty || '',
       authProvider: profile?.authProvider || detectProvider(user),
-      isAdmin
+      isAdmin,
+      dbReachable
     };
 
     return currentSession;
@@ -241,7 +319,6 @@ async function initClubFirebase() {
       await buildSession(user);
     } catch (err) {
       console.error('Auth state sync error:', err);
-      currentSession = null;
     }
 
     window.dispatchEvent(new CustomEvent('club-auth-changed', { detail: currentSession }));
@@ -262,12 +339,13 @@ async function initClubFirebase() {
     BOOTSTRAPPED_ADMIN_EMAIL,
     OperationType,
     handleFirestoreError,
+    getDbStatus: () => ({ reachable: dbReachable, error: lastDbError }),
     getSession: () => currentSession,
-    refreshSession: async () => {
+    refreshSession: async (overrides = null) => {
       if (auth.currentUser) {
         await auth.currentUser.reload();
       }
-      return buildSession(auth.currentUser);
+      return buildSession(auth.currentUser, overrides);
     },
     syncProfileForVerifiedUser,
     authFns: {

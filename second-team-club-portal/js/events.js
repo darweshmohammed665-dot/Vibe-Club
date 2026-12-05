@@ -492,8 +492,7 @@
             const provider = new GoogleAuthProvider();
             provider.setCustomParameters({ prompt: 'select_account' });
             const cred = await signInWithPopup(fb.auth, provider);
-            await fb.syncProfileForVerifiedUser(cred.user, { authProvider: 'google' });
-            const refreshed = await fb.refreshSession();
+            const refreshed = await fb.refreshSession({ authProvider: 'google' });
             setSessionCache(refreshed);
             renderNavbar();
             window.location.reload();

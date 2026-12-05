@@ -26,59 +26,108 @@
         <div class="container" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;">
           <div>
             <h1>لوحة تحكم الإدارة</h1>
-            <p>إحصاءات فورية محسوبة مباشرة من بيانات النادي وإدارة طلبات التسجيل.</p>
+            <p>إدارة الفعاليات وطلبات التسجيل والأعضاء والأخبار ورسائل الزوار في مكان واحد.</p>
           </div>
-          <a href="add-event.html" class="btn btn-action">إضافة فعالية جديدة</a>
+          <div style="display:flex;flex-wrap:wrap;gap:0.7rem;">
+            <a href="add-event.html" class="btn btn-action">+ إضافة فعالية جديدة</a>
+            <button type="button" id="dashboard-refresh-btn" class="btn btn-outline">تحديث البيانات</button>
+          </div>
         </div>
       </section>
 
       <section class="section">
         <div class="container">
-          <div class="grid-4" id="dashboard-stats" style="margin-bottom:3rem;"></div>
+          <div id="dashboard-admin-banner"></div>
+          <div id="dashboard-db-alert"></div>
 
-          <div class="section-header">
-            <div>
-              <h2>طلبات التسجيل الأخيرة</h2>
-              <p class="section-subtitle">اعتماد أو رفض طلبات التسجيل في الفعاليات.</p>
-            </div>
-          </div>
-          <div id="dashboard-registrations-table" style="margin-bottom:3.5rem;"></div>
+          <div class="grid-4" id="dashboard-stats" style="margin-bottom:2.5rem;"></div>
 
-          <div class="section-header">
-            <div>
-              <h2>إدارة أخبار النادي</h2>
-              <p class="section-subtitle">انشر أخباراً وإعلانات تظهر في الصفحة الرئيسية.</p>
-            </div>
-          </div>
-          <div class="grid-2" style="align-items:start;">
-            <div class="card">
-              <h3>نشر خبر جديد</h3>
-              <div id="dashboard-news-alert"></div>
-              <form id="dashboard-news-form" novalidate>
-                <div class="form-group">
-                  <label for="news-title">عنوان الخبر</label>
-                  <input type="text" id="news-title" placeholder="أدخل عنوان الخبر" required />
-                </div>
-                <div class="form-group">
-                  <label for="news-content">تفاصيل الخبر</label>
-                  <textarea id="news-content" placeholder="اكتب تفاصيل الخبر أو الإعلان..." required></textarea>
-                </div>
-                <button type="submit" class="btn btn-primary">نشر الخبر</button>
-              </form>
-            </div>
-            <div>
-              <h3 style="margin-bottom:1rem;">الأخبار المنشورة</h3>
-              <div id="dashboard-news-list"></div>
+          <div class="toolbar" style="margin-bottom:1.75rem;padding-bottom:1rem;border-bottom:1px solid var(--border-navy);">
+            <div class="filter-tabs" role="tablist" aria-label="أقسام لوحة التحكم">
+              <button type="button" class="filter-tab active" data-dash-tab="registrations">طلبات التسجيل</button>
+              <button type="button" class="filter-tab" data-dash-tab="events">إدارة الفعاليات</button>
+              <button type="button" class="filter-tab" data-dash-tab="members">الأعضاء والصلاحيات</button>
+              <button type="button" class="filter-tab" data-dash-tab="news">الأخبار والإعلانات</button>
+              <button type="button" class="filter-tab" data-dash-tab="messages">رسائل التواصل</button>
             </div>
           </div>
 
-          <div class="section-header" style="margin-top:3.5rem;">
-            <div>
-              <h2>رسائل التواصل الواردة</h2>
-              <p class="section-subtitle">الاستفسارات والمقترحات المرسلة عبر صفحة تواصل معنا.</p>
+          <div id="panel-registrations" class="dash-panel active">
+            <div class="toolbar">
+              <div class="filter-tabs" role="group" aria-label="تصفية الطلبات">
+                <button type="button" class="filter-tab active" data-reg-filter="الكل">الكل</button>
+                <button type="button" class="filter-tab" data-reg-filter="قيد المراجعة">قيد المراجعة</button>
+                <button type="button" class="filter-tab" data-reg-filter="مقبول">مقبول</button>
+                <button type="button" class="filter-tab" data-reg-filter="مرفوض">مرفوض</button>
+              </div>
+              <div class="toolbar-controls">
+                <label for="dashboard-reg-search" class="sr-only">بحث في الطلبات</label>
+                <input
+                  type="text"
+                  id="dashboard-reg-search"
+                  placeholder="ابحث باسم الطالب أو الفعالية..."
+                  style="min-width:240px;"
+                />
+              </div>
+            </div>
+            <div id="dashboard-registrations-table"></div>
+          </div>
+
+          <div id="panel-events" class="dash-panel">
+            <div class="section-header">
+              <div>
+                <h2>جميع الفعاليات</h2>
+                <p class="section-subtitle">تابع نسب الإشغال والمقاعد المتاحة وأدر الفعاليات المنشورة.</p>
+              </div>
+              <a href="add-event.html" class="btn btn-sm btn-primary">+ فعالية جديدة</a>
+            </div>
+            <div id="dashboard-events-table"></div>
+          </div>
+
+          <div id="panel-members" class="dash-panel">
+            <div class="section-header">
+              <div>
+                <h2>الأعضاء وإدارة صلاحيات المشرفين</h2>
+                <p class="section-subtitle">استعرض جميع الأعضاء المسجلين أو امنح/اسحب صلاحية الإشراف.</p>
+              </div>
+            </div>
+            <div id="dashboard-members-alert"></div>
+            <div id="dashboard-members-table"></div>
+          </div>
+
+          <div id="panel-news" class="dash-panel">
+            <div class="grid-2" style="align-items:start;">
+              <div class="card">
+                <h3>نشر خبر جديد</h3>
+                <div id="dashboard-news-alert"></div>
+                <form id="dashboard-news-form" novalidate>
+                  <div class="form-group">
+                    <label for="news-title">عنوان الخبر</label>
+                    <input type="text" id="news-title" placeholder="أدخل عنوان الخبر" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="news-content">تفاصيل الخبر</label>
+                    <textarea id="news-content" placeholder="اكتب تفاصيل الخبر أو الإعلان..." required></textarea>
+                  </div>
+                  <button type="submit" class="btn btn-primary">نشر الخبر</button>
+                </form>
+              </div>
+              <div>
+                <h3 style="margin-bottom:1rem;">الأخبار المنشورة</h3>
+                <div id="dashboard-news-list"></div>
+              </div>
             </div>
           </div>
-          <div id="dashboard-messages-list"></div>
+
+          <div id="panel-messages" class="dash-panel">
+            <div class="section-header">
+              <div>
+                <h2>رسائل التواصل الواردة</h2>
+                <p class="section-subtitle">الاستفسارات والمقترحات المرسلة عبر صفحة تواصل معنا.</p>
+              </div>
+            </div>
+            <div id="dashboard-messages-list"></div>
+          </div>
         </div>
       </section>
     </main>
