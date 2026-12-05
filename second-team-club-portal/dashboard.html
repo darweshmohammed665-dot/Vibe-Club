@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>لوحة التحكم | Vibe Club</title>
+    <link rel="icon" type="image/jpeg" href="assets/images/vibe-club-logo.jpeg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=IBM+Plex+Mono:wght@500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+    <script defer src="js/main.js"></script>
+    <script defer src="js/auth.js"></script>
+    <script defer src="js/events.js"></script>
+    <script defer src="js/dashboard.js"></script>
+  </head>
+  <body>
+    <header id="site-header"></header>
+
+    <main id="protected-content">
+      <section class="page-intro">
+        <div class="container" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;">
+          <div>
+            <h1>لوحة تحكم الإدارة</h1>
+            <p>إحصاءات فورية محسوبة مباشرة من بيانات النادي وإدارة طلبات التسجيل.</p>
+          </div>
+          <a href="add-event.html" class="btn btn-action">إضافة فعالية جديدة</a>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <div class="grid-4" id="dashboard-stats" style="margin-bottom:3rem;"></div>
+
+          <div class="section-header">
+            <div>
+              <h2>طلبات التسجيل الأخيرة</h2>
+              <p class="section-subtitle">اعتماد أو رفض طلبات التسجيل في الفعاليات.</p>
+            </div>
+          </div>
+          <div id="dashboard-registrations-table" style="margin-bottom:3.5rem;"></div>
+
+          <div class="section-header">
+            <div>
+              <h2>إدارة أخبار النادي</h2>
+              <p class="section-subtitle">انشر أخباراً وإعلانات تظهر في الصفحة الرئيسية.</p>
+            </div>
+          </div>
+          <div class="grid-2" style="align-items:start;">
+            <div class="card">
+              <h3>نشر خبر جديد</h3>
+              <div id="dashboard-news-alert"></div>
+              <form id="dashboard-news-form" novalidate>
+                <div class="form-group">
+                  <label for="news-title">عنوان الخبر</label>
+                  <input type="text" id="news-title" placeholder="أدخل عنوان الخبر" required />
+                </div>
+                <div class="form-group">
+                  <label for="news-content">تفاصيل الخبر</label>
+                  <textarea id="news-content" placeholder="اكتب تفاصيل الخبر أو الإعلان..." required></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary">نشر الخبر</button>
+              </form>
+            </div>
+            <div>
+              <h3 style="margin-bottom:1rem;">الأخبار المنشورة</h3>
+              <div id="dashboard-news-list"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer id="site-footer"></footer>
+  </body>
+</html>

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>الأعضاء | Vibe Club</title>
+    <link rel="icon" type="image/jpeg" href="assets/images/vibe-club-logo.jpeg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=IBM+Plex+Mono:wght@500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+    <script defer src="js/main.js"></script>
+    <script defer src="js/auth.js"></script>
+  </head>
+  <body>
+    <header id="site-header"></header>
+
+    <main>
+      <section class="page-intro">
+        <div class="container">
+          <h1>أعضاء Vibe Club</h1>
+          <p>قائمة الأعضاء والطلبة المسجلين فعلياً في بوابة Vibe Club.</p>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <div class="toolbar">
+            <div class="filter-tabs" role="group" aria-label="تصفية الأعضاء">
+              <button type="button" class="filter-tab active" data-member-filter="الكل">الكل</button>
+              <button type="button" class="filter-tab" data-member-filter="عضو نادي">أعضاء النادي</button>
+              <button type="button" class="filter-tab" data-member-filter="طالب">الطلبة</button>
+            </div>
+
+            <div class="toolbar-controls">
+              <label for="members-college-filter" class="sr-only">تصفية حسب الكلية</label>
+              <select id="members-college-filter" style="min-width:210px;"></select>
+              <label for="members-search" class="sr-only">ابحث باسم العضو</label>
+              <input
+                type="text"
+                id="members-search"
+                placeholder="ابحث بالاسم أو القسم..."
+                style="min-width:210px;"
+              />
+            </div>
+          </div>
+
+          <div id="members-list-container"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer id="site-footer"></footer>
+  </body>
+</html>

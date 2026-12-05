@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>الفعاليات | Vibe Club</title>
+    <link rel="icon" type="image/jpeg" href="assets/images/vibe-club-logo.jpeg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=IBM+Plex+Mono:wght@500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+    <script defer src="js/main.js"></script>
+    <script defer src="js/auth.js"></script>
+    <script defer src="js/events.js"></script>
+  </head>
+  <body>
+    <header id="site-header"></header>
+
+    <main>
+      <section class="page-intro">
+        <div class="container">
+          <h1>الفعاليات والأنشطة</h1>
+          <p>ابحث في فعاليات النادي، صفّ النتائج حسب النوع، واطلع على المقاعد المتاحة لكل نشاط.</p>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <div class="toolbar">
+            <div class="filter-tabs" role="group" aria-label="تصفية حسب نوع الفعالية">
+              <button type="button" class="filter-tab active" data-event-type="الكل">الكل</button>
+              <button type="button" class="filter-tab" data-event-type="ورشة">ورشة</button>
+              <button type="button" class="filter-tab" data-event-type="ندوة">ندوة</button>
+              <button type="button" class="filter-tab" data-event-type="مسابقة">مسابقة</button>
+              <button type="button" class="filter-tab" data-event-type="رحلة">رحلة</button>
+            </div>
+
+            <div class="toolbar-controls">
+              <label for="events-search" class="sr-only">ابحث باسم الفعالية</label>
+              <input
+                type="text"
+                id="events-search"
+                placeholder="ابحث باسم الفعالية..."
+                style="min-width:220px;"
+              />
+              <label for="events-sort" class="sr-only">ترتيب الفعاليات</label>
+              <select id="events-sort" style="min-width:170px;">
+                <option value="nearest">الأقرب موعداً</option>
+                <option value="farthest">الأبعد موعداً</option>
+                <option value="seats">الأكثر مقاعد متاحة</option>
+                <option value="title">الاسم (أ - ي)</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="events-grid-container"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer id="site-footer"></footer>
+  </body>
+</html>

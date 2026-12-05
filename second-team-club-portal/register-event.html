@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>التسجيل في الفعالية | Vibe Club</title>
+    <link rel="icon" type="image/jpeg" href="assets/images/vibe-club-logo.jpeg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=IBM+Plex+Mono:wght@500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+    <script defer src="js/main.js"></script>
+    <script defer src="js/auth.js"></script>
+    <script defer src="js/events.js"></script>
+  </head>
+  <body>
+    <header id="site-header"></header>
+
+    <main>
+      <section class="page-intro">
+        <div class="container">
+          <h1>التسجيل في الفعالية</h1>
+          <p>أكمل بياناتك لتأكيد حجز مقعدك في النشاط المحدد.</p>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container" id="register-event-wrapper">
+          <div class="card form-card">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;">
+              <h2>بيانات المشارك</h2>
+              <span id="reg-event-seats-status" class="badge-purple tabular-nums"></span>
+            </div>
+
+            <div id="reg-event-alert"></div>
+
+            <form id="register-event-form" novalidate>
+              <div class="form-group">
+                <label for="reg-event-name">اسم الفعالية</label>
+                <input type="text" id="reg-event-name" readonly />
+              </div>
+
+              <div class="form-group">
+                <label for="student-name">اسم الطالب الكامل</label>
+                <input type="text" id="student-name" placeholder="أدخل اسمك الثلاثي" required />
+                <span class="field-error" id="student-name-error"></span>
+              </div>
+
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="student-email">البريد الإلكتروني</label>
+                  <input
+                    type="email"
+                    id="student-email"
+                    placeholder="student@university.edu"
+                    required
+                  />
+                  <span class="field-error" id="student-email-error"></span>
+                </div>
+
+                <div class="form-group">
+                  <label for="student-phone">رقم الهاتف</label>
+                  <input type="tel" id="student-phone" placeholder="01XXXXXXXXX" required />
+                  <span class="field-error" id="student-phone-error"></span>
+                </div>
+              </div>
+
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="student-college">الكلية (جامعة التكنولوجيا)</label>
+                  <select id="student-college" required></select>
+                  <span class="field-error" id="student-college-error"></span>
+                </div>
+
+                <div class="form-group">
+                  <label for="student-department">القسم / البرنامج</label>
+                  <select id="student-department" required disabled></select>
+                  <span class="field-error" id="student-department-error"></span>
+                </div>
+              </div>
+
+              <div style="display:flex;flex-wrap:wrap;gap:0.75rem;">
+                <button type="submit" id="reg-event-submit" class="btn btn-action">
+                  تأكيد التسجيل في الفعالية
+                </button>
+                <a href="events.html" class="btn btn-outline">العودة للفعاليات</a>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer id="site-footer"></footer>
+  </body>
+</html>

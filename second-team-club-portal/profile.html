@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ملفي الشخصي | Vibe Club</title>
+    <link rel="icon" type="image/jpeg" href="assets/images/vibe-club-logo.jpeg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=IBM+Plex+Mono:wght@500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+    <script defer src="js/main.js"></script>
+    <script defer src="js/auth.js"></script>
+  </head>
+  <body>
+    <header id="site-header"></header>
+
+    <main id="protected-content">
+      <section class="page-intro">
+        <div class="container">
+          <h1>الملف الشخصي</h1>
+          <p>بيانات حسابك وسجل الفعاليات التي قمت بالتسجيل فيها.</p>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <div id="profile-info-container" style="margin-bottom:2.5rem;"></div>
+
+          <div class="section-header">
+            <div>
+              <h2>فعالياتي المسجلة</h2>
+              <p class="section-subtitle">يمكنك متابعة حالة قبولك أو إلغاء التسجيل لتحرير المقعد.</p>
+            </div>
+            <a href="events.html" class="btn btn-sm btn-primary">استعراض الفعاليات</a>
+          </div>
+
+          <div id="profile-registrations-container"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer id="site-footer"></footer>
+  </body>
+</html>

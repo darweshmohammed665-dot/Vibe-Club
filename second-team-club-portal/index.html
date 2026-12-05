@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>الرئيسية | Vibe Club</title>
+    <link rel="icon" type="image/jpeg" href="assets/images/vibe-club-logo.jpeg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=IBM+Plex+Mono:wght@500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+    <script defer src="js/main.js"></script>
+    <script defer src="js/auth.js"></script>
+    <script defer src="js/events.js"></script>
+  </head>
+  <body>
+    <header id="site-header"></header>
+
+    <main>
+      <section class="hero">
+        <div class="container hero-grid">
+          <div class="hero-content">
+            <span class="hero-kicker">Vibe Club — بوابة الأنشطة الطلابية</span>
+            <h1>مساحة جامعية للتعلم التطبيقي وبناء المبادرات في Vibe Club</h1>
+            <p class="hero-desc">
+              اكتشف الورش العملية والندوات المعرفية والمسابقات والرحلات العلمية، وتابع جدول
+              الفعاليات المتاحة وسجّل مقعدك مباشرة عبر بوابة Vibe Club.
+            </p>
+            <div class="hero-actions">
+              <a href="events.html" class="btn btn-primary">تصفح الفعاليات</a>
+              <a href="register.html" class="btn btn-action">انضم للنادي</a>
+            </div>
+          </div>
+          <div class="hero-media">
+            <img
+              src="assets/images/hero-club.jpg"
+              alt="طلاب يعملون معاً في مساحة نادي Vibe Club"
+              onerror="this.parentElement.innerHTML = window.ClubPortal.renderMediaFallbackHTML('Vibe Club');"
+            />
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="nearest-event-heading">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <h2 id="nearest-event-heading">الفعالية القادمة</h2>
+              <p class="section-subtitle">أقرب نشاط مجدول في النادي مع متابعة حية للمقاعد المتاحة.</p>
+            </div>
+            <a href="events.html" class="btn btn-sm btn-outline">جميع الفعاليات</a>
+          </div>
+          <div id="home-nearest-event"></div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="latest-news-heading">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <h2 id="latest-news-heading">آخر أخبار النادي</h2>
+              <p class="section-subtitle">الإعلانات والتحديثات الرسمية الصادرة عن إدارة النادي.</p>
+            </div>
+          </div>
+          <div id="home-news-list"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer id="site-footer"></footer>
+  </body>
+</html>
