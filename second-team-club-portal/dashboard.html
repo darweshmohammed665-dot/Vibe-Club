@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>لوحة التحكم | Vibe Club</title>
+    <title>لوحة التحكم المتقدمة | Vibe Club</title>
     <link rel="icon" type="image/jpeg" href="assets/images/vibe-club-logo.jpeg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -21,116 +21,283 @@
   <body>
     <header id="site-header"></header>
 
-    <main id="protected-content">
-      <section class="page-intro">
-        <div class="container" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;">
-          <div>
-            <h1>لوحة تحكم الإدارة</h1>
-            <p>إدارة الفعاليات وطلبات التسجيل والأعضاء والأخبار ورسائل الزوار في مكان واحد.</p>
-          </div>
-          <div style="display:flex;flex-wrap:wrap;gap:0.7rem;">
-            <a href="add-event.html" class="btn btn-action">+ إضافة فعالية جديدة</a>
-            <button type="button" id="dashboard-refresh-btn" class="btn btn-outline">تحديث البيانات</button>
+    <main id="protected-content" class="dash-main">
+      <div class="container">
+        <div class="dash-shell">
+          <!-- Desktop Workspace Sidebar -->
+          <aside class="dash-sidebar" aria-label="قائمة أقسام لوحة التحكم">
+            <div class="dash-sidebar-profile" id="dash-sidebar-profile">
+              <div class="admin-avatar">م</div>
+              <div>
+                <h2>لوحة المشرف</h2>
+                <p>جاري التحقق...</p>
+              </div>
+            </div>
+
+            <nav class="dash-nav-list" role="tablist" aria-label="أقسام الإدارة">
+              <button type="button" class="dash-nav-btn active" data-dash-tab="overview">
+                <span class="dash-nav-btn-label">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="8" height="9" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="14" width="8" height="7" rx="2"/></svg>
+                  <span>نظرة عامة والتحليلات</span>
+                </span>
+              </button>
+              <button type="button" class="dash-nav-btn" data-dash-tab="registrations">
+                <span class="dash-nav-btn-label">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                  <span>طلبات التسجيل</span>
+                </span>
+                <span class="dash-nav-count" id="nav-count-regs">0</span>
+              </button>
+              <button type="button" class="dash-nav-btn" data-dash-tab="events">
+                <span class="dash-nav-btn-label">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>
+                  <span>إدارة الفعاليات</span>
+                </span>
+                <span class="dash-nav-count" id="nav-count-events">0</span>
+              </button>
+              <button type="button" class="dash-nav-btn" data-dash-tab="members">
+                <span class="dash-nav-btn-label">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.5c2.4.4 4.5 2.1 4.5 5.5"/></svg>
+                  <span>الأعضاء والصلاحيات</span>
+                </span>
+                <span class="dash-nav-count" id="nav-count-members">0</span>
+              </button>
+              <button type="button" class="dash-nav-btn" data-dash-tab="news">
+                <span class="dash-nav-btn-label">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h8M8 17h4"/></svg>
+                  <span>الأخبار والإعلانات</span>
+                </span>
+                <span class="dash-nav-count" id="nav-count-news">0</span>
+              </button>
+              <button type="button" class="dash-nav-btn" data-dash-tab="messages">
+                <span class="dash-nav-btn-label">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+                  <span>رسائل التواصل</span>
+                </span>
+                <span class="dash-nav-count" id="nav-count-msgs">0</span>
+              </button>
+            </nav>
+
+            <div class="dash-sidebar-footer">
+              <a href="add-event.html" class="btn btn-sm btn-action">+ إضافة فعالية جديدة</a>
+              <a href="profile.html" class="btn btn-sm btn-outline-light">ملفي الشخصي</a>
+            </div>
+          </aside>
+
+          <!-- Main Workspace Canvas -->
+          <div class="dash-workspace">
+            <!-- Contextual Workspace Command Topbar -->
+            <div class="dash-topbar">
+              <div>
+                <p class="dash-breadcrumb" id="dash-breadcrumb">لوحة الإدارة / نظرة عامة والتحليلات</p>
+                <h1 id="dash-section-heading">نظرة عامة والتحليلات</h1>
+              </div>
+              <div class="dash-topbar-actions">
+                <a href="add-event.html" class="btn btn-sm btn-action">+ فعالية جديدة</a>
+                <button type="button" id="dash-export-csv-btn" class="btn btn-sm btn-outline">تصدير CSV</button>
+                <button type="button" id="dashboard-refresh-btn" class="btn btn-sm btn-primary">تحديث</button>
+              </div>
+            </div>
+
+            <!-- Mobile/Tablet Swipeable Workspace Tabs -->
+            <div class="dash-mobile-tabs" role="tablist" aria-label="أقسام الإدارة السريعة">
+              <button type="button" class="filter-tab active" data-dash-tab="overview">نظرة عامة</button>
+              <button type="button" class="filter-tab" data-dash-tab="registrations">الطلبات</button>
+              <button type="button" class="filter-tab" data-dash-tab="events">الفعاليات</button>
+              <button type="button" class="filter-tab" data-dash-tab="members">الأعضاء</button>
+              <button type="button" class="filter-tab" data-dash-tab="news">الأخبار</button>
+              <button type="button" class="filter-tab" data-dash-tab="messages">الرسائل</button>
+            </div>
+
+            <div id="dashboard-db-alert"></div>
+
+            <!-- Panel 1: Overview & Real-Time Analytics -->
+            <section id="panel-overview" class="dash-panel active" aria-label="نظرة عامة والتحليلات">
+              <div class="grid-4" id="dashboard-stats" style="margin-bottom:1.35rem;"></div>
+
+              <div class="analytics-grid" style="margin-bottom:1.35rem;">
+                <article class="card chart-card">
+                  <div class="chart-header">
+                    <h3>نسبة الإشغال حسب نوع الفعالية</h3>
+                    <span class="meta-line"><span>مباشر من الفعاليات</span></span>
+                  </div>
+                  <div id="dash-chart-categories"></div>
+                </article>
+
+                <article class="card chart-card">
+                  <div class="chart-header">
+                    <h3>توزيع حالات الطلبات</h3>
+                    <span class="meta-line"><span>الإجمالي التراكمي</span></span>
+                  </div>
+                  <div id="dash-chart-status"></div>
+                </article>
+              </div>
+
+              <div class="analytics-grid">
+                <article class="card chart-card">
+                  <div class="chart-header">
+                    <h3>الطلبات المعلقة (مراجعة سريعة)</h3>
+                    <button type="button" class="btn btn-sm btn-outline" data-dash-jump="registrations">إدارة الكل</button>
+                  </div>
+                  <div id="dash-pending-queue"></div>
+                </article>
+
+                <article class="card chart-card">
+                  <div class="chart-header">
+                    <h3>توزيع الطلبة حسب الكلية</h3>
+                    <span class="meta-line"><span>جامعة التكنولوجيا</span></span>
+                  </div>
+                  <div id="dash-chart-colleges"></div>
+                </article>
+              </div>
+            </section>
+
+            <!-- Panel 2: Registrations Operations + Bulk Actions -->
+            <section id="panel-registrations" class="dash-panel" aria-label="طلبات التسجيل">
+              <div class="toolbar">
+                <div class="filter-tabs" role="group" aria-label="تصفية الطلبات">
+                  <button type="button" class="filter-tab active" data-reg-filter="الكل">الكل</button>
+                  <button type="button" class="filter-tab" data-reg-filter="قيد المراجعة">قيد المراجعة</button>
+                  <button type="button" class="filter-tab" data-reg-filter="مقبول">مقبول</button>
+                  <button type="button" class="filter-tab" data-reg-filter="مرفوض">مرفوض</button>
+                </div>
+                <div class="toolbar-controls">
+                  <label for="dashboard-reg-event-filter" class="sr-only">تصفية حسب الفعالية</label>
+                  <select id="dashboard-reg-event-filter" style="min-width:170px;">
+                    <option value="الكل">كل الفعاليات</option>
+                  </select>
+
+                  <label for="dashboard-reg-sort" class="sr-only">ترتيب الطلبات</label>
+                  <select id="dashboard-reg-sort" style="min-width:150px;">
+                    <option value="newest">الأحدث أولاً</option>
+                    <option value="oldest">الأقدم أولاً</option>
+                    <option value="name">حسب الاسم</option>
+                  </select>
+
+                  <label for="dashboard-reg-search" class="sr-only">بحث في الطلبات</label>
+                  <input
+                    type="text"
+                    id="dashboard-reg-search"
+                    placeholder="ابحث بالاسم أو البريد أو الهاتف..."
+                    style="min-width:210px;"
+                  />
+                </div>
+              </div>
+
+              <div id="dashboard-bulk-bar"></div>
+              <div id="dashboard-registrations-table"></div>
+            </section>
+
+            <!-- Panel 3: Events Manager + Inline Edit -->
+            <section id="panel-events" class="dash-panel" aria-label="إدارة الفعاليات">
+              <div class="toolbar">
+                <div class="filter-tabs" role="group" aria-label="تصفية الفعاليات">
+                  <button type="button" class="filter-tab active" data-ev-filter="الكل">الكل</button>
+                  <button type="button" class="filter-tab" data-ev-filter="القادمة">القادمة</button>
+                  <button type="button" class="filter-tab" data-ev-filter="مكتملة">مكتملة العدد</button>
+                  <button type="button" class="filter-tab" data-ev-filter="المنتهية">المنتهية</button>
+                </div>
+                <div class="toolbar-controls">
+                  <label for="dashboard-events-search" class="sr-only">بحث في الفعاليات</label>
+                  <input
+                    type="text"
+                    id="dashboard-events-search"
+                    placeholder="ابحث باسم الفعالية أو المكان..."
+                    style="min-width:210px;"
+                  />
+                </div>
+              </div>
+              <div id="dashboard-events-table"></div>
+            </section>
+
+            <!-- Panel 4: Members & Roles -->
+            <section id="panel-members" class="dash-panel" aria-label="الأعضاء والصلاحيات">
+              <div class="toolbar">
+                <div class="filter-tabs" role="group" aria-label="تصفية الأعضاء">
+                  <button type="button" class="filter-tab active" data-member-role="الكل">الكل</button>
+                  <button type="button" class="filter-tab" data-member-role="مشرف">المشرفون</button>
+                  <button type="button" class="filter-tab" data-member-role="طالب">الطلبة</button>
+                  <button type="button" class="filter-tab" data-member-role="عضو نادي">أعضاء النادي</button>
+                </div>
+                <div class="toolbar-controls">
+                  <label for="dashboard-members-college" class="sr-only">الكلية</label>
+                  <select id="dashboard-members-college" style="min-width:185px;">
+                    <option value="الكل">كل الكليات</option>
+                  </select>
+
+                  <label for="dashboard-members-search" class="sr-only">بحث في الأعضاء</label>
+                  <input
+                    type="text"
+                    id="dashboard-members-search"
+                    placeholder="ابحث بالاسم أو البريد..."
+                    style="min-width:190px;"
+                  />
+
+                  <button type="button" id="dashboard-members-export-btn" class="btn btn-sm btn-outline">تصدير الأعضاء</button>
+                </div>
+              </div>
+              <div id="dashboard-members-alert"></div>
+              <div id="dashboard-members-table"></div>
+            </section>
+
+            <!-- Panel 5: News & Announcements -->
+            <section id="panel-news" class="dash-panel" aria-label="الأخبار والإعلانات">
+              <div class="grid-2" style="align-items:start;">
+                <div class="card">
+                  <h3>نشر خبر أو إعلان جديد</h3>
+                  <div id="dashboard-news-alert"></div>
+                  <form id="dashboard-news-form" novalidate>
+                    <div class="form-group">
+                      <label for="news-title">عنوان الخبر</label>
+                      <input type="text" id="news-title" placeholder="أدخل عنوان الخبر" required />
+                    </div>
+                    <div class="form-group">
+                      <label for="news-content">تفاصيل الخبر</label>
+                      <textarea id="news-content" placeholder="اكتب تفاصيل الخبر أو الإعلان..." required></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary" style="width:100%;">نشر الخبر</button>
+                  </form>
+                </div>
+                <div>
+                  <div class="toolbar" style="margin-bottom:1rem;">
+                    <h3>الأخبار المنشورة</h3>
+                    <label for="dashboard-news-search" class="sr-only">بحث في الأخبار</label>
+                    <input type="text" id="dashboard-news-search" placeholder="ابحث في الأخبار..." style="max-width:210px;" />
+                  </div>
+                  <div id="dashboard-news-list"></div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Panel 6: Contact Messages Inbox -->
+            <section id="panel-messages" class="dash-panel" aria-label="رسائل التواصل">
+              <div class="toolbar">
+                <div>
+                  <h2>صندوق رسائل التواصل</h2>
+                  <p class="section-subtitle">استفسارات ومقترحات الزوار الواردة من نموذج التواصل.</p>
+                </div>
+                <div class="toolbar-controls">
+                  <label for="dashboard-messages-search" class="sr-only">بحث في الرسائل</label>
+                  <input type="text" id="dashboard-messages-search" placeholder="ابحث باسم المرسل أو النص..." style="min-width:220px;" />
+                </div>
+              </div>
+              <div id="dashboard-messages-list"></div>
+            </section>
           </div>
         </div>
-      </section>
-
-      <section class="section">
-        <div class="container">
-          <div id="dashboard-admin-banner"></div>
-          <div id="dashboard-db-alert"></div>
-
-          <div class="grid-4" id="dashboard-stats" style="margin-bottom:2.5rem;"></div>
-
-          <div class="toolbar" style="margin-bottom:1.75rem;padding-bottom:1rem;border-bottom:1px solid var(--border-navy);">
-            <div class="filter-tabs" role="tablist" aria-label="أقسام لوحة التحكم">
-              <button type="button" class="filter-tab active" data-dash-tab="registrations">طلبات التسجيل</button>
-              <button type="button" class="filter-tab" data-dash-tab="events">إدارة الفعاليات</button>
-              <button type="button" class="filter-tab" data-dash-tab="members">الأعضاء والصلاحيات</button>
-              <button type="button" class="filter-tab" data-dash-tab="news">الأخبار والإعلانات</button>
-              <button type="button" class="filter-tab" data-dash-tab="messages">رسائل التواصل</button>
-            </div>
-          </div>
-
-          <div id="panel-registrations" class="dash-panel active">
-            <div class="toolbar">
-              <div class="filter-tabs" role="group" aria-label="تصفية الطلبات">
-                <button type="button" class="filter-tab active" data-reg-filter="الكل">الكل</button>
-                <button type="button" class="filter-tab" data-reg-filter="قيد المراجعة">قيد المراجعة</button>
-                <button type="button" class="filter-tab" data-reg-filter="مقبول">مقبول</button>
-                <button type="button" class="filter-tab" data-reg-filter="مرفوض">مرفوض</button>
-              </div>
-              <div class="toolbar-controls">
-                <label for="dashboard-reg-search" class="sr-only">بحث في الطلبات</label>
-                <input
-                  type="text"
-                  id="dashboard-reg-search"
-                  placeholder="ابحث باسم الطالب أو الفعالية..."
-                  style="min-width:240px;"
-                />
-              </div>
-            </div>
-            <div id="dashboard-registrations-table"></div>
-          </div>
-
-          <div id="panel-events" class="dash-panel">
-            <div class="section-header">
-              <div>
-                <h2>جميع الفعاليات</h2>
-                <p class="section-subtitle">تابع نسب الإشغال والمقاعد المتاحة وأدر الفعاليات المنشورة.</p>
-              </div>
-              <a href="add-event.html" class="btn btn-sm btn-primary">+ فعالية جديدة</a>
-            </div>
-            <div id="dashboard-events-table"></div>
-          </div>
-
-          <div id="panel-members" class="dash-panel">
-            <div class="section-header">
-              <div>
-                <h2>الأعضاء وإدارة صلاحيات المشرفين</h2>
-                <p class="section-subtitle">استعرض جميع الأعضاء المسجلين أو امنح/اسحب صلاحية الإشراف.</p>
-              </div>
-            </div>
-            <div id="dashboard-members-alert"></div>
-            <div id="dashboard-members-table"></div>
-          </div>
-
-          <div id="panel-news" class="dash-panel">
-            <div class="grid-2" style="align-items:start;">
-              <div class="card">
-                <h3>نشر خبر جديد</h3>
-                <div id="dashboard-news-alert"></div>
-                <form id="dashboard-news-form" novalidate>
-                  <div class="form-group">
-                    <label for="news-title">عنوان الخبر</label>
-                    <input type="text" id="news-title" placeholder="أدخل عنوان الخبر" required />
-                  </div>
-                  <div class="form-group">
-                    <label for="news-content">تفاصيل الخبر</label>
-                    <textarea id="news-content" placeholder="اكتب تفاصيل الخبر أو الإعلان..." required></textarea>
-                  </div>
-                  <button type="submit" class="btn btn-primary">نشر الخبر</button>
-                </form>
-              </div>
-              <div>
-                <h3 style="margin-bottom:1rem;">الأخبار المنشورة</h3>
-                <div id="dashboard-news-list"></div>
-              </div>
-            </div>
-          </div>
-
-          <div id="panel-messages" class="dash-panel">
-            <div class="section-header">
-              <div>
-                <h2>رسائل التواصل الواردة</h2>
-                <p class="section-subtitle">الاستفسارات والمقترحات المرسلة عبر صفحة تواصل معنا.</p>
-              </div>
-            </div>
-            <div id="dashboard-messages-list"></div>
-          </div>
-        </div>
-      </section>
+      </div>
     </main>
+
+    <!-- Responsive Inspector Modal / Mobile Slide-Up Sheet -->
+    <div id="dash-inspector-backdrop" class="sheet-backdrop"></div>
+    <aside id="dash-inspector-modal" class="inspector-modal" role="dialog" aria-modal="true" aria-labelledby="dash-inspector-title">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <h3 id="dash-inspector-title">التفاصيل</h3>
+        <button type="button" id="dash-inspector-close" class="sheet-close-btn" aria-label="إغلاق">✕</button>
+      </div>
+      <div id="dash-inspector-body"></div>
+    </aside>
 
     <footer id="site-footer"></footer>
   </body>

@@ -123,6 +123,213 @@
     window.location.href = 'login.html';
   }
 
+  function renderUserAvatarInner(session) {
+    if (session && session.photoURL) {
+      return `<img src="${escapeHTML(session.photoURL)}" alt="${escapeHTML(session.name)}" referrerpolicy="no-referrer" />`;
+    }
+    const ch = session && session.name ? session.name.trim().charAt(0).toUpperCase() : 'م';
+    return escapeHTML(ch);
+  }
+
+  function getBottomNavIcon(name) {
+    if (name === 'home') {
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h5v-5h4v5h5V9.5"/></svg>';
+    }
+    if (name === 'events') {
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>';
+    }
+    if (name === 'members') {
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.5c2.4.4 4.5 2.1 4.5 5.5"/></svg>';
+    }
+    if (name === 'dashboard') {
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="9" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="14" width="8" height="7" rx="2"/></svg>';
+    }
+    if (name === 'profile') {
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.8 3.6-6 8-6s8 2.2 8 6"/></svg>';
+    }
+    if (name === 'more') {
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>';
+    }
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>';
+  }
+
+  function ensureMobileAppShell(currentPage, session) {
+    let bottomNav = document.getElementById('mobile-bottom-nav');
+    if (!bottomNav) {
+      bottomNav = document.createElement('nav');
+      bottomNav.id = 'mobile-bottom-nav';
+      bottomNav.className = 'mobile-bottom-nav';
+      bottomNav.setAttribute('aria-label', 'التنقل السريع للهاتف');
+      document.body.appendChild(bottomNav);
+    }
+
+    const fourthTab = session
+      ? session.isAdmin
+        ? { href: 'dashboard.html', label: 'الإدارة', icon: 'dashboard' }
+        : { href: 'profile.html', label: 'حسابي', icon: 'profile' }
+      : { href: 'login.html', label: 'دخول', icon: 'login' };
+
+    const tabItems = [
+      { href: 'index.html', label: 'الرئيسية', icon: 'home' },
+      { href: 'events.html', label: 'الفعاليات', icon: 'events' },
+      { href: 'members.html', label: 'الأعضاء', icon: 'members' },
+      fourthTab
+    ];
+
+    const isMorePage = ['about.html', 'contact.html', 'add-event.html', 'register.html'].includes(currentPage) ||
+      (session && session.isAdmin && currentPage === 'profile.html');
+
+    bottomNav.innerHTML =
+      tabItems
+        .map((tab) => {
+          const active = currentPage === tab.href ? 'active' : '';
+          return `
+            <a href="${tab.href}" class="bottom-tab-item ${active}">
+              ${getBottomNavIcon(tab.icon)}
+              <span>${tab.label}</span>
+            </a>
+          `;
+        })
+        .join('') +
+      `
+        <button type="button" id="mobile-more-trigger" class="bottom-tab-item ${isMorePage ? 'active' : ''}" aria-expanded="false" aria-controls="mobile-more-sheet">
+          ${getBottomNavIcon('more')}
+          <span>المزيد</span>
+        </button>
+      `;
+
+    let backdrop = document.getElementById('mobile-sheet-backdrop');
+    if (!backdrop) {
+      backdrop = document.createElement('div');
+      backdrop.id = 'mobile-sheet-backdrop';
+      backdrop.className = 'sheet-backdrop';
+      document.body.appendChild(backdrop);
+    }
+
+    let sheet = document.getElementById('mobile-more-sheet');
+    if (!sheet) {
+      sheet = document.createElement('aside');
+      sheet.id = 'mobile-more-sheet';
+      sheet.className = 'bottom-sheet';
+      sheet.setAttribute('role', 'dialog');
+      sheet.setAttribute('aria-modal', 'true');
+      sheet.setAttribute('aria-label', 'قائمة المزيد');
+      document.body.appendChild(sheet);
+    }
+
+    const sheetProfileHTML = session
+      ? `
+        <div class="sheet-profile-card">
+          <div style="display:flex;align-items:center;gap:0.75rem;min-width:0;">
+            <span class="admin-avatar" style="width:42px;height:42px;font-size:1rem;">${renderUserAvatarInner(session)}</span>
+            <div style="min-width:0;">
+              <h3>${escapeHTML(session.name)}</h3>
+              <p>${escapeHTML(session.email)}</p>
+            </div>
+          </div>
+          <span class="${session.isAdmin ? 'badge-important' : 'badge-purple'}">${session.isAdmin ? 'مشرف' : escapeHTML(session.accountType)}</span>
+        </div>
+      `
+      : `
+        <div class="sheet-profile-card">
+          <div>
+            <h3>مرحباً بك في Vibe Club</h3>
+            <p>سجّل دخولك لمتابعة حجوزاتك وفعالياتك.</p>
+          </div>
+          <a href="login.html" class="btn btn-sm btn-action">تسجيل الدخول</a>
+        </div>
+      `;
+
+    const sheetLinks = [
+      { href: 'about.html', label: 'عن النادي', icon: 'home' },
+      { href: 'contact.html', label: 'تواصل معنا', icon: 'events' }
+    ];
+
+    if (session) {
+      sheetLinks.unshift({ href: 'profile.html', label: 'ملفي الشخصي وحجوزاتي', icon: 'profile' });
+      if (session.isAdmin) {
+        sheetLinks.unshift({ href: 'dashboard.html', label: 'لوحة تحكم الإدارة', icon: 'dashboard' });
+        sheetLinks.push({ href: 'add-event.html', label: '+ إضافة فعالية جديدة', icon: 'events' });
+      }
+    } else {
+      sheetLinks.unshift({ href: 'register.html', label: 'إنشاء حساب طالب جديد', icon: 'profile' });
+    }
+
+    sheet.innerHTML = `
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <h3>التنقل السريع</h3>
+        <button type="button" id="mobile-sheet-close" class="sheet-close-btn" aria-label="إغلاق القائمة">✕</button>
+      </div>
+      ${sheetProfileHTML}
+      <div class="sheet-menu-list">
+        ${sheetLinks
+          .map(
+            (link) => `
+              <a href="${link.href}" class="sheet-row-link">
+                <span class="sheet-row-main">
+                  <span class="sheet-row-icon">${getBottomNavIcon(link.icon)}</span>
+                  <span>${link.label}</span>
+                </span>
+                <span aria-hidden="true">‹</span>
+              </a>
+            `
+          )
+          .join('')}
+        ${
+          session
+            ? `<button type="button" id="sheet-logout-btn" class="btn btn-danger-outline" style="width:100%;margin-top:0.5rem;">تسجيل الخروج</button>`
+            : ''
+        }
+      </div>
+    `;
+
+    const moreBtn = document.getElementById('mobile-more-trigger');
+    const closeBtn = document.getElementById('mobile-sheet-close');
+    const sheetLogout = document.getElementById('sheet-logout-btn');
+
+    function closeMoreSheet() {
+      sheet.classList.remove('open');
+      backdrop.classList.remove('open');
+      if (moreBtn) moreBtn.setAttribute('aria-expanded', 'false');
+    }
+
+    function openMoreSheet() {
+      sheet.classList.add('open');
+      backdrop.classList.add('open');
+      if (moreBtn) moreBtn.setAttribute('aria-expanded', 'true');
+    }
+
+    if (moreBtn) {
+      moreBtn.addEventListener('click', () => {
+        if (sheet.classList.contains('open')) {
+          closeMoreSheet();
+        } else {
+          openMoreSheet();
+        }
+      });
+    }
+    if (closeBtn) closeBtn.addEventListener('click', closeMoreSheet);
+    backdrop.onclick = closeMoreSheet;
+    if (sheetLogout) {
+      sheetLogout.addEventListener('click', () => {
+        closeMoreSheet();
+        handleNavbarLogout();
+      });
+    }
+    if (!window.__clubSheetEscWired) {
+      window.__clubSheetEscWired = true;
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          const openSheet = document.getElementById('mobile-more-sheet');
+          const openBackdrop = document.getElementById('mobile-sheet-backdrop');
+          if (openSheet) openSheet.classList.remove('open');
+          if (openBackdrop) openBackdrop.classList.remove('open');
+        }
+      });
+    }
+  }
+
   function renderNavbar() {
     const header = document.getElementById('site-header');
     if (!header) return;
@@ -139,9 +346,10 @@
     ];
 
     if (session) {
-      navItems.push({ href: 'profile.html', label: 'ملفي' });
       if (session.isAdmin) {
         navItems.push({ href: 'dashboard.html', label: 'لوحة التحكم' });
+      } else {
+        navItems.push({ href: 'profile.html', label: 'ملفي' });
       }
     }
 
@@ -152,28 +360,27 @@
       })
       .join('');
 
+    const userChipHTML = session
+      ? `
+        <a href="${session.isAdmin ? 'dashboard.html' : 'profile.html'}" class="nav-user-chip" title="${escapeHTML(session.name)}">
+          <span class="nav-user-avatar">${renderUserAvatarInner(session)}</span>
+          <span class="nav-user-name">${escapeHTML(session.name)}</span>
+        </a>
+      `
+      : '';
+
     const desktopActionsHTML = session
       ? `
-        <span class="nav-user-label">${escapeHTML(session.name)}</span>
-        <button type="button" id="logout-btn-desktop" class="btn btn-sm btn-outline-light">تسجيل الخروج</button>
+        ${userChipHTML}
+        <button type="button" id="logout-btn-desktop" class="btn btn-sm btn-outline-light">خروج</button>
       `
       : `
         <a href="login.html" class="btn btn-sm btn-action">تسجيل الدخول</a>
       `;
 
-    const mobileLinksHTML = navItems
-      .map((item) => {
-        const isActive = currentPage === item.href ? 'active' : '';
-        return `<li><a href="${item.href}" class="${isActive}">${item.label}</a></li>`;
-      })
-      .join('');
-
-    const mobileActionsHTML = session
-      ? `<li><button type="button" id="logout-btn-mobile" class="btn btn-action" style="margin-top:0.5rem;">تسجيل الخروج</button></li>`
-      : `
-        <li><a href="login.html">تسجيل الدخول</a></li>
-        <li><a href="register.html" class="btn btn-action" style="text-align:center;margin-top:0.5rem;">انضم للنادي</a></li>
-      `;
+    const mobileHeaderActionHTML = session
+      ? userChipHTML
+      : `<a href="login.html" class="btn btn-sm btn-action">دخول</a>`;
 
     header.className = 'site-header';
     header.innerHTML = `
@@ -188,36 +395,16 @@
         <div class="nav-actions">
           ${desktopActionsHTML}
         </div>
-        <button
-          type="button"
-          class="nav-toggle"
-          id="nav-toggle-btn"
-          aria-expanded="false"
-          aria-controls="mobile-nav-drawer"
-          aria-label="فتح قائمة التنقل"
-        >☰</button>
-      </div>
-      <div class="mobile-drawer" id="mobile-nav-drawer">
-        <ul class="mobile-nav-list">
-          ${mobileLinksHTML}
-          ${mobileActionsHTML}
-        </ul>
+        <div class="mobile-header-action">
+          ${mobileHeaderActionHTML}
+        </div>
       </div>
     `;
 
-    const toggleBtn = document.getElementById('nav-toggle-btn');
-    const drawer = document.getElementById('mobile-nav-drawer');
-    if (toggleBtn && drawer) {
-      toggleBtn.addEventListener('click', () => {
-        const isOpen = drawer.classList.toggle('open');
-        toggleBtn.setAttribute('aria-expanded', String(isOpen));
-      });
-    }
-
     const desktopLogout = document.getElementById('logout-btn-desktop');
-    const mobileLogout = document.getElementById('logout-btn-mobile');
     if (desktopLogout) desktopLogout.addEventListener('click', handleNavbarLogout);
-    if (mobileLogout) mobileLogout.addEventListener('click', handleNavbarLogout);
+
+    ensureMobileAppShell(currentPage, session);
   }
 
   function renderFooter() {

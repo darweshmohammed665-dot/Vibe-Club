@@ -405,7 +405,7 @@
               </div>
             </div>
 
-            <div style="display:flex;flex-wrap:wrap;gap:0.85rem;margin-top:0.5rem;">
+            <div class="event-details-actions">
               ${
                 isFull
                   ? '<button type="button" class="btn btn-action" disabled>اكتمل العدد</button>'
