@@ -41,7 +41,7 @@ service cloud.firestore {
     function isAdmin() {
       return isSignedIn() && (
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        (request.auth.token.email == 'darweshmohammed665@gmail.com' && request.auth.token.email_verified == true)
+        (request.auth.token.email == 'moamenmowafy1@gmail.com' && request.auth.token.email_verified == true)
       );
     }
 
@@ -190,8 +190,16 @@ service cloud.firestore {
         isAdmin() &&
         isValidAdminRecord(incoming()) &&
         incoming().uid == adminId &&
-        incoming().grantedBy == request.auth.uid &&
-        incoming().createdAt == request.time;
+        incoming().createdAt == request.time &&
+        (
+          incoming().grantedBy == request.auth.uid ||
+          (
+            isOwner(adminId) &&
+            isVerifiedUser() &&
+            request.auth.token.email == 'moamenmowafy1@gmail.com' &&
+            incoming().grantedBy == 'bootstrap'
+          )
+        );
       allow update: if false;
       allow delete: if isValidId(adminId) && isAdmin() && adminId != request.auth.uid;
     }

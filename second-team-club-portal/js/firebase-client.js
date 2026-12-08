@@ -34,7 +34,7 @@ import {
   serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 
-const BOOTSTRAPPED_ADMIN_EMAIL = 'darweshmohammed665@gmail.com';
+const BOOTSTRAPPED_ADMIN_EMAIL = 'moamenmowafy1@gmail.com';
 
 export const OperationType = Object.freeze({
   CREATE: 'create',
@@ -125,6 +125,34 @@ async function initClubFirebase() {
       return adminSnap.exists();
     } catch {
       return false;
+    }
+  }
+
+  async function ensureBootstrappedAdminDoc(user) {
+    if (
+      !user ||
+      !user.emailVerified ||
+      !user.email ||
+      user.email.toLowerCase() !== BOOTSTRAPPED_ADMIN_EMAIL ||
+      !dbReachable
+    ) {
+      return false;
+    }
+
+    const adminRef = doc(db, 'admins', user.uid);
+    try {
+      const adminSnap = await getDoc(adminRef);
+      if (adminSnap.exists()) {
+        return true;
+      }
+      await setDoc(adminRef, {
+        uid: user.uid,
+        grantedBy: 'bootstrap',
+        createdAt: serverTimestamp()
+      });
+      return true;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `admins/${user.uid}`);
     }
   }
 
@@ -243,7 +271,10 @@ async function initClubFirebase() {
 
     if (dbReachable) {
       const syncTask = (async () => {
-        const [adminResult, profileResult] = await Promise.all([
+        const [adminDocEnsured, adminCheckResult, profileResult] = await Promise.all([
+          isBootstrappedAdmin
+            ? ensureBootstrappedAdminDoc(user).catch(() => false)
+            : Promise.resolve(false),
           isBootstrappedAdmin ? Promise.resolve(true) : checkIsAdmin(user),
           user.emailVerified
             ? syncProfileForVerifiedUser(user, overrides).catch((err) => {
@@ -253,6 +284,7 @@ async function initClubFirebase() {
               })
             : Promise.resolve(null)
         ]);
+        const adminResult = isBootstrappedAdmin || adminDocEnsured || adminCheckResult;
         return { adminResult, profileResult };
       })();
 
