@@ -41,7 +41,7 @@ service cloud.firestore {
     function isAdmin() {
       return isSignedIn() && (
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        (request.auth.token.email == 'moamenmowafy1@gmail.com' && request.auth.token.email_verified == true)
+        (request.auth.token.email in ['moamenmowafy1@gmail.com', 'eissamostafa294@gmail.com'] && request.auth.token.email_verified == true)
       );
     }
 
@@ -83,7 +83,7 @@ service cloud.firestore {
 
     function isValidClubEvent(data) {
       return data.keys().hasAll(['name', 'description', 'type', 'date', 'location', 'maxAttendees', 'registeredCount', 'createdBy', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['name', 'description', 'type', 'date', 'location', 'maxAttendees', 'registeredCount', 'image', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'description', 'type', 'date', 'location', 'maxAttendees', 'registeredCount', 'seatingMode', 'image', 'createdBy', 'createdAt', 'updatedAt']) &&
         data.name is string && data.name.size() >= 3 && data.name.size() <= 160 &&
         data.description is string && data.description.size() >= 10 && data.description.size() <= 3000 &&
         data.type in ['ورشة', 'ندوة', 'مسابقة', 'رحلة'] &&
@@ -91,6 +91,7 @@ service cloud.firestore {
         data.location is string && data.location.size() >= 2 && data.location.size() <= 180 &&
         data.maxAttendees is int && data.maxAttendees >= 1 && data.maxAttendees <= 10000 &&
         data.registeredCount is int && data.registeredCount >= 0 && data.registeredCount <= data.maxAttendees &&
+        (!('seatingMode' in data) || data.seatingMode in ['theater', 'general']) &&
         (!('image' in data) || (data.image is string && data.image.size() <= 650000)) &&
         data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
         data.createdAt is timestamp &&
@@ -99,7 +100,7 @@ service cloud.firestore {
 
     function isValidRegistration(data) {
       return data.keys().hasAll(['eventId', 'eventName', 'userId', 'studentName', 'studentEmail', 'studentPhone', 'college', 'department', 'faculty', 'status', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['eventId', 'eventName', 'userId', 'studentName', 'studentEmail', 'studentPhone', 'college', 'department', 'faculty', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['eventId', 'eventName', 'userId', 'studentName', 'studentEmail', 'studentPhone', 'college', 'department', 'faculty', 'seatCode', 'status', 'createdAt', 'updatedAt']) &&
         isValidId(data.eventId) &&
         data.eventName is string && data.eventName.size() >= 1 && data.eventName.size() <= 160 &&
         data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
@@ -109,9 +110,20 @@ service cloud.firestore {
         data.college is string && data.college.size() >= 2 && data.college.size() <= 140 &&
         data.department is string && data.department.size() >= 2 && data.department.size() <= 140 &&
         data.faculty is string && data.faculty.size() >= 2 && data.faculty.size() <= 280 &&
+        (!('seatCode' in data) || (data.seatCode is string && data.seatCode.size() >= 2 && data.seatCode.size() <= 6 && data.seatCode.matches('^[A-Z]{1,2}[0-9]{1,3}$'))) &&
         data.status in ['قيد المراجعة', 'مقبول', 'مرفوض'] &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidEventSeat(data) {
+      return data.keys().hasAll(['eventId', 'seatCode', 'userId', 'registrationId', 'createdAt']) &&
+        data.keys().hasOnly(['eventId', 'seatCode', 'userId', 'registrationId', 'createdAt']) &&
+        isValidId(data.eventId) &&
+        data.seatCode is string && data.seatCode.size() >= 2 && data.seatCode.size() <= 6 && data.seatCode.matches('^[A-Z]{1,2}[0-9]{1,3}$') &&
+        data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+        isValidId(data.registrationId) &&
+        data.createdAt is timestamp;
     }
 
     function isValidClubNews(data) {
@@ -196,7 +208,7 @@ service cloud.firestore {
           (
             isOwner(adminId) &&
             isVerifiedUser() &&
-            request.auth.token.email == 'moamenmowafy1@gmail.com' &&
+            request.auth.token.email in ['moamenmowafy1@gmail.com', 'eissamostafa294@gmail.com'] &&
             incoming().grantedBy == 'bootstrap'
           )
         );
@@ -256,7 +268,8 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         exists(/databases/$(database)/documents/events/$(incoming().eventId)) &&
         getAfter(/databases/$(database)/documents/events/$(incoming().eventId)).data.registeredCount ==
-          get(/databases/$(database)/documents/events/$(incoming().eventId)).data.registeredCount + 1;
+          get(/databases/$(database)/documents/events/$(incoming().eventId)).data.registeredCount + 1 &&
+        (!('seatCode' in incoming()) || existsAfter(/databases/$(database)/documents/event_seats/$(incoming().eventId + '_' + incoming().seatCode)));
       allow update: if isValidId(registrationId) &&
         isAdmin() &&
         isValidRegistration(incoming()) &&
@@ -280,6 +293,25 @@ service cloud.firestore {
             )
           )
         );
+    }
+
+    // 5b. Public occupied seat reservations (prevents double-booking per event_seat)
+    match /event_seats/{seatDocId} {
+      allow get: if isValidId(seatDocId);
+      allow list: if true;
+      allow create: if isValidId(seatDocId) &&
+        isVerifiedUser() &&
+        isValidEventSeat(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        seatDocId == (incoming().eventId + '_' + incoming().seatCode) &&
+        incoming().registrationId == (incoming().eventId + '_' + request.auth.uid) &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/registrations/$(incoming().registrationId)) &&
+        getAfter(/databases/$(database)/documents/registrations/$(incoming().registrationId)).data.seatCode == incoming().seatCode;
+      allow update: if false;
+      allow delete: if isValidId(seatDocId) &&
+        isSignedIn() &&
+        (isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid));
     }
 
     // 6. Club News

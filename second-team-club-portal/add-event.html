@@ -15,6 +15,7 @@
     <script type="module" src="js/firebase-client.js"></script>
     <script defer src="js/main.js"></script>
     <script defer src="js/auth.js"></script>
+    <script defer src="js/theater.js"></script>
     <script defer src="js/events.js"></script>
     <script defer src="js/dashboard.js"></script>
   </head>
@@ -34,7 +35,7 @@
 
       <section class="section">
         <div class="container">
-          <div class="card form-card">
+          <div class="card form-card form-card-theater">
             <div id="add-event-alert"></div>
 
             <form id="add-event-form" novalidate>
@@ -81,9 +82,30 @@
 
                 <div class="form-group">
                   <label for="event-max-attendees">الحد الأقصى للحضور</label>
-                  <input type="number" id="event-max-attendees" min="1" placeholder="50" required />
+                  <input type="number" id="event-max-attendees" min="1" placeholder="50" value="48" required />
                   <span class="field-error" id="event-max-error"></span>
                 </div>
+              </div>
+
+              <div class="form-group">
+                <label>نظام المقاعد في الفعالية</label>
+                <div class="seating-mode-grid" role="radiogroup" aria-label="نظام المقاعد في الفعالية">
+                  <label class="seating-mode-card">
+                    <input type="radio" name="event-seating-mode" value="theater" checked />
+                    <span>
+                      <span class="seating-mode-card-title">مسرح الجامعة التفاعلي (اختيار المقعد)</span>
+                      <span class="seating-mode-card-desc">يظهر للطلبة شكل المسرح في نموذج التسجيل ليختار كل طالب مقعده المفضل بالرقم.</span>
+                    </span>
+                  </label>
+                  <label class="seating-mode-card">
+                    <input type="radio" name="event-seating-mode" value="general" />
+                    <span>
+                      <span class="seating-mode-card-title">حجز عام بدون خريطة مقاعد</span>
+                      <span class="seating-mode-card-desc">يسجل الطالب بياناته مباشرة في الفعالية دون تحديد رقم مقعد معين.</span>
+                    </span>
+                  </label>
+                </div>
+                <div id="add-event-theater-preview" style="margin-top:0.95rem;"></div>
               </div>
 
               <div class="form-group">

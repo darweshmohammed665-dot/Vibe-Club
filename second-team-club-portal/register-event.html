@@ -15,6 +15,7 @@
     <script type="module" src="js/firebase-client.js"></script>
     <script defer src="js/main.js"></script>
     <script defer src="js/auth.js"></script>
+    <script defer src="js/theater.js"></script>
     <script defer src="js/events.js"></script>
   </head>
   <body>
@@ -30,9 +31,9 @@
 
       <section class="section">
         <div class="container" id="register-event-wrapper">
-          <div class="card form-card">
+          <div class="card form-card form-card-theater">
             <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;">
-              <h2>بيانات المشارك</h2>
+              <h2>بيانات المشارك وحجز المقعد</h2>
               <span id="reg-event-seats-status" class="badge-purple tabular-nums"></span>
             </div>
 
@@ -42,6 +43,16 @@
               <div class="form-group">
                 <label for="reg-event-name">اسم الفعالية</label>
                 <input type="text" id="reg-event-name" readonly />
+              </div>
+
+              <div class="form-group" id="register-theater-field">
+                <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.5rem;">
+                  <label for="selected-seat-code">اختيار المقعد من مسرح الجامعة</label>
+                  <span id="selected-seat-badge" class="badge-neutral mono-num">لم يتم اختيار مقعد</span>
+                </div>
+                <input type="hidden" id="selected-seat-code" />
+                <div id="register-theater-container"></div>
+                <span class="field-error" id="student-seat-error"></span>
               </div>
 
               <div class="form-group">

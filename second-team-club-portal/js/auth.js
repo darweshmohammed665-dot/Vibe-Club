@@ -627,7 +627,10 @@
             <article class="card">
               <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.75rem;">
                 <h3>${escapeHTML(ev ? ev.name : reg.eventName)}</h3>
-                <span class="${statusClass}">${escapeHTML(reg.status)}</span>
+                <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+                  ${reg.seatCode ? `<span class="badge-important mono-num">المقعد ${escapeHTML(reg.seatCode)}</span>` : ''}
+                  <span class="${statusClass}">${escapeHTML(reg.status)}</span>
+                </div>
               </div>
               <p class="meta-line">
                 <span>${ev ? escapeHTML(ev.type) : 'فعالية'}</span>
@@ -670,6 +673,10 @@
                     updatedAt: serverTimestamp()
                   });
                 }
+              }
+              if (regData.eventId && regData.seatCode) {
+                const seatRef = doc(fb.db, 'event_seats', `${regData.eventId}_${regData.seatCode}`);
+                tx.delete(seatRef);
               }
               tx.delete(regRef);
             });

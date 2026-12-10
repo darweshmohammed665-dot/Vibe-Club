@@ -337,6 +337,39 @@
       return;
     }
 
+    const SEAT_REGEX = /^[A-Z]{1,2}[0-9]{1,3}$/;
+
+    async function loadEventOccupiedSeats(fbRef, evId) {
+      try {
+        const { collection, getDocs, query, where, limit } = fbRef.firestoreFns;
+        const snap = await getDocs(
+          query(collection(fbRef.db, 'event_seats'), where('eventId', '==', evId), limit(400))
+        );
+        return snap.docs
+          .map((d) => String(d.data().seatCode || '').trim().toUpperCase())
+          .filter(Boolean);
+      } catch (error) {
+        try {
+          fbRef.handleFirestoreError(error, fbRef.OperationType.LIST, 'event_seats');
+        } catch {
+          return [];
+        }
+        return [];
+      }
+    }
+
+    async function loadUserEventRegistration(fbRef, evId, currentSession) {
+      if (!currentSession || !currentSession.emailVerified) return null;
+      const docId = `${evId}_${currentSession.uid}`;
+      try {
+        const { doc, getDoc } = fbRef.firestoreFns;
+        const snap = await getDoc(doc(fbRef.db, 'registrations', docId));
+        return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+      } catch {
+        return null;
+      }
+    }
+
     container.innerHTML = '<p class="text-muted">جاري تحميل تفاصيل الفعالية...</p>';
     let event = null;
     try {
@@ -365,9 +398,17 @@
       return;
     }
 
+    const session = fb.getSession();
+    const hasTheater = event.seatingMode !== 'general';
+    const [occupiedSeats, existingUserReg] = await Promise.all([
+      hasTheater ? loadEventOccupiedSeats(fb, event.id) : Promise.resolve([]),
+      loadUserEventRegistration(fb, event.id, session)
+    ]);
+
     const remaining = getRemainingSeats(event);
     const activeCount = Math.max(0, Number(event.registeredCount) || 0);
     const isFull = remaining <= 0;
+    const yourSeatCode = existingUserReg && existingUserReg.seatCode ? existingUserReg.seatCode : '';
 
     container.innerHTML = `
       <div class="card" style="padding:2rem;">
@@ -380,6 +421,8 @@
               <span>${escapeHTML(event.type)}</span>
               <span class="meta-sep" aria-hidden="true">·</span>
               <span>${formatDateArabic(event.date)}</span>
+              <span class="meta-sep" aria-hidden="true">·</span>
+              <span>${hasTheater ? 'مسرح الجامعة التفاعلي' : 'حجز عام'}</span>
             </p>
             <h1>${escapeHTML(event.name)}</h1>
             <p>${escapeHTML(event.description)}</p>
@@ -407,16 +450,31 @@
 
             <div class="event-details-actions">
               ${
-                isFull
-                  ? '<button type="button" class="btn btn-action" disabled>اكتمل العدد</button>'
-                  : `<a href="register-event.html?id=${encodeURIComponent(event.id)}" class="btn btn-action">سجل في الفعالية</a>`
+                existingUserReg
+                  ? `<a href="profile.html" class="btn btn-primary">مسجل بالفعل${yourSeatCode ? ` — مقعد ${escapeHTML(yourSeatCode)}` : ''}</a>`
+                  : isFull
+                    ? '<button type="button" class="btn btn-action" disabled>اكتمل العدد</button>'
+                    : `<a href="register-event.html?id=${encodeURIComponent(event.id)}" class="btn btn-action">${hasTheater ? 'اختر مقعدك وسجّل الآن' : 'سجل في الفعالية'}</a>`
               }
               <a href="events.html" class="btn btn-outline">العودة للفعاليات</a>
             </div>
           </div>
         </div>
       </div>
+      ${hasTheater ? '<div id="event-details-theater" style="margin-top:1.75rem;"></div>' : ''}
     `;
+
+    const theaterMount = document.getElementById('event-details-theater');
+    if (hasTheater && theaterMount && window.ClubTheater) {
+      window.ClubTheater.renderTheaterHall(theaterMount, {
+        maxAttendees: event.maxAttendees,
+        occupiedSeats,
+        yourSeatCode,
+        mode: 'preview',
+        eventId: event.id,
+        isFull
+      });
+    }
   }
 
   async function initRegisterEventPage(fb) {
@@ -425,6 +483,9 @@
     if (!form || !wrapper) return;
 
     const eventId = getQueryParam('id');
+    const preselectedSeat = (getQueryParam('seat') || '').trim().toUpperCase();
+    const SEAT_REGEX = /^[A-Z]{1,2}[0-9]{1,3}$/;
+
     if (!eventId) {
       wrapper.innerHTML = `
         <div class="empty-state">
@@ -436,7 +497,8 @@
       return;
     }
 
-    const { doc, getDoc, runTransaction, serverTimestamp } = fb.firestoreFns;
+    const { collection, doc, getDoc, getDocs, query, where, limit, runTransaction, serverTimestamp } =
+      fb.firestoreFns;
 
     let event = null;
     try {
@@ -466,12 +528,13 @@
 
     const session = fb.getSession();
     if (!session || !session.emailVerified) {
-      const targetRedirect = `register-event.html?id=${encodeURIComponent(event.id)}`;
+      const seatParam = SEAT_REGEX.test(preselectedSeat) ? `&seat=${encodeURIComponent(preselectedSeat)}` : '';
+      const targetRedirect = `register-event.html?id=${encodeURIComponent(event.id)}${seatParam}`;
       wrapper.innerHTML = `
         <div class="card form-card-narrow">
           <h2>سجّل دخولك أولاً لإتمام الحجز</h2>
           <p class="text-muted">
-            التسجيل في فعالية <strong>${escapeHTML(event.name)}</strong> يتطلب حساباً موثقاً لحفظ حجزك ومتابعته من ملفك الشخصي.
+            التسجيل في فعالية <strong>${escapeHTML(event.name)}</strong>${SEAT_REGEX.test(preselectedSeat) ? ` وحجز المقعد <strong>${escapeHTML(preselectedSeat)}</strong>` : ''} يتطلب حساباً موثقاً لحفظ تذكرتك.
           </p>
           <div id="gate-oauth-alert"></div>
           <div style="display:flex;flex-direction:column;gap:0.75rem;">
@@ -491,7 +554,7 @@
             const { GoogleAuthProvider, signInWithPopup } = fb.authFns;
             const provider = new GoogleAuthProvider();
             provider.setCustomParameters({ prompt: 'select_account' });
-            const cred = await signInWithPopup(fb.auth, provider);
+            await signInWithPopup(fb.auth, provider);
             const refreshed = await fb.refreshSession({ authProvider: 'google' });
             setSessionCache(refreshed);
             renderNavbar();
@@ -504,8 +567,19 @@
       return;
     }
 
+    const hasTheater = event.seatingMode !== 'general';
     const eventNameInput = document.getElementById('reg-event-name');
     const seatsStatusEl = document.getElementById('reg-event-seats-status');
+    const theaterFieldEl = document.getElementById('register-theater-field');
+    const seatInput = document.getElementById('selected-seat-code');
+    const seatBadgeEl = document.getElementById('selected-seat-badge');
+    const theaterContainer = document.getElementById('register-theater-container');
+    const seatErr = document.getElementById('student-seat-error');
+
+    if (theaterFieldEl && !hasTheater) {
+      theaterFieldEl.style.display = 'none';
+    }
+
     const nameInput = document.getElementById('student-name');
     const emailInput = document.getElementById('student-email');
     const phoneInput = document.getElementById('student-phone');
@@ -531,9 +605,40 @@
       session.department || ''
     );
 
+    const regDocId = `${event.id}_${session.uid}`;
+    const [occupiedSeats, existingUserReg] = await Promise.all([
+      hasTheater
+        ? getDocs(query(collection(fb.db, 'event_seats'), where('eventId', '==', event.id), limit(400)))
+            .then((snap) =>
+              snap.docs
+                .map((d) => String(d.data().seatCode || '').trim().toUpperCase())
+                .filter(Boolean)
+            )
+            .catch((error) => {
+              try {
+                fb.handleFirestoreError(error, fb.OperationType.LIST, 'event_seats');
+              } catch {
+                return [];
+              }
+              return [];
+            })
+        : Promise.resolve([]),
+      getDoc(doc(fb.db, 'registrations', regDocId))
+        .then((s) => (s.exists() ? { id: s.id, ...s.data() } : null))
+        .catch(() => null)
+    ]);
+
+    let alreadyRegistered = Boolean(existingUserReg);
+    let yourSeatCode = existingUserReg && existingUserReg.seatCode ? existingUserReg.seatCode : '';
+
     function refreshSeatsBadge(currentEvent) {
       const remaining = getRemainingSeats(currentEvent);
-      if (remaining <= 0) {
+      if (alreadyRegistered) {
+        seatsStatusEl.textContent = yourSeatCode ? `مسجل مسبقاً — المقعد ${yourSeatCode}` : 'مسجل مسبقاً';
+        seatsStatusEl.className = 'badge-purple tabular-nums';
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'أنت مسجل بالفعل';
+      } else if (remaining <= 0) {
         seatsStatusEl.textContent = 'اكتمل العدد — لا توجد مقاعد متاحة حالياً';
         seatsStatusEl.className = 'badge-important';
         submitBtn.disabled = true;
@@ -542,22 +647,63 @@
         seatsStatusEl.textContent = `المقاعد المتاحة: ${remaining}`;
         seatsStatusEl.className = 'badge-purple tabular-nums';
         submitBtn.disabled = false;
-        submitBtn.textContent = 'تأكيد التسجيل في الفعالية';
+        submitBtn.textContent = hasTheater ? 'تأكيد حجز المقعد والتسجيل' : 'تأكيد التسجيل في الفعالية';
       }
       return remaining;
     }
 
     refreshSeatsBadge(event);
 
+    if (alreadyRegistered) {
+      showAlert(
+        alertBox,
+        `أنت مسجل مسبقاً في هذه الفعالية${yourSeatCode ? ` بمقعد رقم ${yourSeatCode}` : ''}. يمكنك إدارة حجزك من ملفك الشخصي.`,
+        'success'
+      );
+    }
+
+    function updateSelectedSeatUI(seatObj) {
+      const code = seatObj ? seatObj.code : '';
+      if (seatInput) seatInput.value = code;
+      if (seatErr) seatErr.textContent = '';
+      if (seatBadgeEl) {
+        if (code) {
+          seatBadgeEl.textContent = `المقعد المختار: ${code}`;
+          seatBadgeEl.className = 'badge-important mono-num';
+        } else {
+          seatBadgeEl.textContent = 'لم يتم اختيار مقعد';
+          seatBadgeEl.className = 'badge-neutral mono-num';
+        }
+      }
+    }
+
+    let theaterInstance = null;
+    if (hasTheater && theaterContainer && window.ClubTheater) {
+      theaterInstance = window.ClubTheater.renderTheaterHall(theaterContainer, {
+        maxAttendees: event.maxAttendees,
+        occupiedSeats,
+        yourSeatCode,
+        initialSelectedSeat: alreadyRegistered ? '' : preselectedSeat,
+        mode: 'select',
+        eventId: event.id,
+        isFull: alreadyRegistered || getRemainingSeats(event) <= 0,
+        onSelect: updateSelectedSeatUI
+      });
+    }
+
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (alreadyRegistered) return;
+
       showAlert(alertBox, '');
       nameErr.textContent = '';
       emailErr.textContent = '';
       phoneErr.textContent = '';
+      if (seatErr) seatErr.textContent = '';
       if (collegeErr) collegeErr.textContent = '';
       if (deptErr) deptErr.textContent = '';
 
+      const selectedSeatCode = hasTheater ? (seatInput ? seatInput.value : '').trim().toUpperCase() : '';
       const studentName = nameInput.value.trim();
       const studentEmail = emailInput.value.trim().toLowerCase();
       const studentPhone = phoneInput.value.trim();
@@ -566,6 +712,10 @@
       const faculty = college && department ? `${college} — ${department}` : college;
       let valid = true;
 
+      if (hasTheater && !SEAT_REGEX.test(selectedSeatCode)) {
+        if (seatErr) seatErr.textContent = 'يرجى اختيار مقعدك من خريطة مسرح الجامعة أعلاه.';
+        valid = false;
+      }
       if (studentName.length < 3 || studentName.length > 120) {
         nameErr.textContent = 'يرجى إدخال اسم الطالب كاملاً (3 إلى 120 حرفاً).';
         valid = false;
@@ -586,24 +736,38 @@
         if (deptErr) deptErr.textContent = 'يرجى اختيار القسم / البرنامج.';
         valid = false;
       }
-      if (!valid) return;
+      if (!valid) {
+        if (hasTheater && !SEAT_REGEX.test(selectedSeatCode) && theaterContainer) {
+          theaterContainer.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        return;
+      }
 
       submitBtn.disabled = true;
 
-      const regDocId = `${event.id}_${session.uid}`;
       const regRef = doc(fb.db, 'registrations', regDocId);
+      const seatDocId = hasTheater ? `${event.id}_${selectedSeatCode}` : '';
+      const seatRef = hasTheater ? doc(fb.db, 'event_seats', seatDocId) : null;
       const evRef = doc(fb.db, 'events', event.id);
 
       try {
         await runTransaction(fb.db, async (tx) => {
           const existingReg = await tx.get(regRef);
+          const existingSeat = seatRef ? await tx.get(seatRef) : null;
+          const evSnap = await tx.get(evRef);
+
           if (existingReg.exists()) {
             const err = new Error('ALREADY_REGISTERED');
             err.code = 'ALREADY_REGISTERED';
             throw err;
           }
 
-          const evSnap = await tx.get(evRef);
+          if (existingSeat && existingSeat.exists()) {
+            const err = new Error('SEAT_TAKEN');
+            err.code = 'SEAT_TAKEN';
+            throw err;
+          }
+
           if (!evSnap.exists()) {
             const err = new Error('EVENT_NOT_FOUND');
             err.code = 'EVENT_NOT_FOUND';
@@ -619,7 +783,7 @@
             throw err;
           }
 
-          tx.set(regRef, {
+          const regPayload = {
             eventId: event.id,
             eventName: String(evData.name || event.name).slice(0, 160),
             userId: session.uid,
@@ -632,7 +796,22 @@
             status: 'قيد المراجعة',
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp()
-          });
+          };
+          if (hasTheater && selectedSeatCode) {
+            regPayload.seatCode = selectedSeatCode;
+          }
+
+          tx.set(regRef, regPayload);
+
+          if (hasTheater && seatRef && selectedSeatCode) {
+            tx.set(seatRef, {
+              eventId: event.id,
+              seatCode: selectedSeatCode,
+              userId: session.uid,
+              registrationId: regDocId,
+              createdAt: serverTimestamp()
+            });
+          }
 
           tx.update(evRef, {
             registeredCount: currentCount + 1,
@@ -642,15 +821,28 @@
           event = { ...event, registeredCount: currentCount + 1 };
         });
 
+        alreadyRegistered = true;
+        yourSeatCode = selectedSeatCode;
+        if (theaterInstance && selectedSeatCode) {
+          theaterInstance.markOccupied(selectedSeatCode);
+        }
         refreshSeatsBadge(event);
         showAlert(
           alertBox,
-          'تم تسجيلك في الفعالية بنجاح! يمكنك متابعة حالة التسجيل من ملفك الشخصي.',
+          hasTheater && selectedSeatCode
+            ? `تم تأكيد حجزك في المقعد (${selectedSeatCode}) بنجاح! يمكنك متابعة تذكرتك وحالة التسجيل من ملفك الشخصي.`
+            : 'تم تأكيد تسجيلك في الفعالية بنجاح! يمكنك متابعة حالة التسجيل من ملفك الشخصي.',
           'success'
         );
       } catch (err) {
         if (err?.code === 'ALREADY_REGISTERED') {
           showAlert(alertBox, 'أنت مسجل مسبقاً في هذه الفعالية بهذا الحساب.', 'error');
+        } else if (err?.code === 'SEAT_TAKEN') {
+          if (theaterInstance) {
+            theaterInstance.markOccupied(selectedSeatCode);
+          }
+          updateSelectedSeatUI(null);
+          showAlert(alertBox, `عذراً، تم حجز المقعد ${selectedSeatCode} للتو من طالب آخر. يرجى اختيار مقعد آخر من الخريطة.`, 'error');
         } else if (err?.code === 'EVENT_FULL') {
           refreshSeatsBadge({ ...event, registeredCount: event.maxAttendees });
           showAlert(alertBox, 'عذراً، اكتمل العدد في هذه الفعالية.', 'error');

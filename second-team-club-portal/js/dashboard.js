@@ -350,7 +350,7 @@
       const upcomingShare = cachedEvents.length > 0 ? (upcoming.length / cachedEvents.length) * 100 : 0;
       const adminCount = Math.max(
         1,
-        cachedUsers.filter((u) => u.email?.toLowerCase() === fb.BOOTSTRAPPED_ADMIN_EMAIL || cachedAdminIds.has(u.id)).length
+        cachedUsers.filter((u) => fb.isBootstrappedAdminEmail(u.email) || cachedAdminIds.has(u.id)).length
       );
       const adminShare = totalMembers > 0 ? (adminCount / totalMembers) * 100 : 0;
 
@@ -519,6 +519,7 @@
                         <strong>${escapeHTML(reg.studentName)}</strong>
                         <span class="meta-line">
                           <span>${escapeHTML(reg.eventName)}</span>
+                          ${reg.seatCode ? `<span class="meta-sep">·</span><span class="mono-num">مقعد ${escapeHTML(reg.seatCode)}</span>` : ''}
                           <span class="meta-sep">·</span>
                           <span>${escapeHTML(reg.college || reg.faculty)}</span>
                         </span>
@@ -586,6 +587,11 @@
             }
           }
 
+          if (prevStatus !== 'مرفوض' && nextStatus === 'مرفوض' && regData.eventId && regData.seatCode) {
+            const seatRef = doc(fb.db, 'event_seats', `${regData.eventId}_${regData.seatCode}`);
+            tx.delete(seatRef);
+          }
+
           tx.update(regRef, {
             status: nextStatus,
             updatedAt: serverTimestamp()
@@ -621,6 +627,10 @@
                 updatedAt: serverTimestamp()
               });
             }
+          }
+          if (regData.eventId && regData.seatCode) {
+            const seatRef = doc(fb.db, 'event_seats', `${regData.eventId}_${regData.seatCode}`);
+            tx.delete(seatRef);
           }
           tx.delete(regRef);
         });
@@ -667,12 +677,12 @@
               <span class="detail-kv-value">${escapeHTML(reg.department || '—')}</span>
             </div>
             <div>
-              <span class="detail-kv-label">تاريخ الطلب</span>
-              <span class="detail-kv-value">${formatDateArabic(reg.createdAt)}</span>
+              <span class="detail-kv-label">رقم المقعد بالمسرح</span>
+              <span class="detail-kv-value mono-num">${escapeHTML(reg.seatCode || '—')}</span>
             </div>
             <div>
-              <span class="detail-kv-label">معرّف الطلب</span>
-              <span class="detail-kv-value mono-num" style="font-size:0.78rem;">${escapeHTML(reg.id)}</span>
+              <span class="detail-kv-label">تاريخ الطلب</span>
+              <span class="detail-kv-value">${formatDateArabic(reg.createdAt)}</span>
             </div>
           </div>
 
@@ -751,6 +761,7 @@
           (reg.studentName || '').toLowerCase().includes(queryText) ||
           (reg.studentEmail || '').toLowerCase().includes(queryText) ||
           (reg.studentPhone || '').toLowerCase().includes(queryText) ||
+          (reg.seatCode || '').toLowerCase().includes(queryText) ||
           (reg.faculty || '').toLowerCase().includes(queryText) ||
           evTitle.includes(queryText);
         return matchesStatus && matchesEvent && matchesSearch;
@@ -817,7 +828,7 @@
     }
 
     function exportRegistrationsToCSV(list, filename = 'vibe-club-registrations.csv') {
-      const headers = ['الاسم', 'البريد الإلكتروني', 'الهاتف', 'الكلية', 'القسم', 'الفعالية', 'الحالة', 'تاريخ الطلب'];
+      const headers = ['الاسم', 'البريد الإلكتروني', 'الهاتف', 'الكلية', 'القسم', 'الفعالية', 'المقعد', 'الحالة', 'تاريخ الطلب'];
       const rows = list.map((r) => [
         r.studentName || '',
         r.studentEmail || '',
@@ -825,6 +836,7 @@
         r.college || '',
         r.department || '',
         r.eventName || '',
+        r.seatCode || '—',
         r.status || '',
         formatDateArabic(r.createdAt)
       ]);
@@ -877,6 +889,7 @@
               <td data-label="الهاتف" class="mono-num">${escapeHTML(reg.studentPhone)}</td>
               <td data-label="الكلية">${escapeHTML(reg.college || reg.faculty)}</td>
               <td data-label="الفعالية">${escapeHTML(ev ? ev.name : reg.eventName)}</td>
+              <td data-label="المقعد">${reg.seatCode ? `<span class="badge-purple mono-num">${escapeHTML(reg.seatCode)}</span>` : '—'}</td>
               <td data-label="الحالة"><span class="${statusClass}">${escapeHTML(reg.status)}</span></td>
               <td data-label="الإجراء">
                 <div class="table-actions">
@@ -913,6 +926,7 @@
                 <th>الهاتف</th>
                 <th>الكلية</th>
                 <th>الفعالية</th>
+                <th>المقعد</th>
                 <th>الحالة</th>
                 <th>الإجراء</th>
               </tr>
@@ -997,6 +1011,13 @@
               </div>
             </div>
             <div class="form-group">
+              <label for="edit-ev-seating">نظام المقاعد والحجز</label>
+              <select id="edit-ev-seating">
+                <option value="theater" ${ev.seatingMode !== 'general' ? 'selected' : ''}>مسرح الجامعة التفاعلي (اختيار المقعد)</option>
+                <option value="general" ${ev.seatingMode === 'general' ? 'selected' : ''}>حجز عام بدون خريطة مقاعد</option>
+              </select>
+            </div>
+            <div class="form-group">
               <label for="edit-ev-desc">الوصف</label>
               <textarea id="edit-ev-desc" required>${escapeHTML(ev.description)}</textarea>
             </div>
@@ -1022,6 +1043,7 @@
           const maxAttendees = Number(document.getElementById('edit-ev-max').value);
           const date = document.getElementById('edit-ev-date').value;
           const location = document.getElementById('edit-ev-location').value.trim();
+          const seatingMode = document.getElementById('edit-ev-seating')?.value === 'general' ? 'general' : 'theater';
           const description = document.getElementById('edit-ev-desc').value.trim();
 
           if (name.length < 3 || name.length > 160) {
@@ -1055,6 +1077,7 @@
               date,
               location,
               maxAttendees,
+              seatingMode,
               description,
               updatedAt: serverTimestamp()
             });
@@ -1232,7 +1255,7 @@
       const col = membersCollegeEl ? membersCollegeEl.value : 'الكل';
 
       return cachedUsers.filter((u) => {
-        const isRoot = u.email && u.email.toLowerCase() === fb.BOOTSTRAPPED_ADMIN_EMAIL;
+        const isRoot = fb.isBootstrappedAdminEmail(u.email);
         const isTargetAdmin = isRoot || cachedAdminIds.has(u.id);
 
         let matchesRole = true;
@@ -1277,8 +1300,7 @@
 
       const rowsHTML = filtered
         .map((u) => {
-          const isTargetRootAdmin =
-            u.email && u.email.toLowerCase() === fb.BOOTSTRAPPED_ADMIN_EMAIL;
+          const isTargetRootAdmin = fb.isBootstrappedAdminEmail(u.email);
           const isTargetAdmin = isTargetRootAdmin || cachedAdminIds.has(u.id);
           const isSelf = u.id === session.uid;
 
@@ -1619,7 +1641,7 @@
           'vibe-club-members.csv',
           ['الاسم', 'البريد الإلكتروني', 'نوع الحساب', 'الكلية', 'القسم', 'الدور'],
           list.map((u) => {
-            const isAdm = u.email?.toLowerCase() === fb.BOOTSTRAPPED_ADMIN_EMAIL || cachedAdminIds.has(u.id);
+            const isAdm = fb.isBootstrappedAdminEmail(u.email) || cachedAdminIds.has(u.id);
             return [u.name || '', u.email || '', u.accountType || '', u.college || '', u.department || '', isAdm ? 'مشرف' : 'عضو'];
           })
         );
@@ -1728,6 +1750,8 @@
     const maxInput = document.getElementById('event-max-attendees');
     const imageInput = document.getElementById('event-image');
     const previewBox = document.getElementById('event-image-preview');
+    const theaterPreviewBox = document.getElementById('add-event-theater-preview');
+    const seatingRadios = form.querySelectorAll('input[name="event-seating-mode"]');
 
     const nameErr = document.getElementById('event-name-error');
     const descErr = document.getElementById('event-description-error');
@@ -1736,6 +1760,41 @@
     const maxErr = document.getElementById('event-max-error');
 
     let uploadedImageDataUrl = '';
+    let previewSelectedSeat = '';
+
+    function getSelectedSeatingMode() {
+      const checked = form.querySelector('input[name="event-seating-mode"]:checked');
+      return checked && checked.value === 'general' ? 'general' : 'theater';
+    }
+
+    function renderLiveTheaterPreview() {
+      if (!theaterPreviewBox) return;
+      const mode = getSelectedSeatingMode();
+      if (mode !== 'theater') {
+        theaterPreviewBox.innerHTML = '';
+        previewSelectedSeat = '';
+        return;
+      }
+      if (!window.ClubTheater) return;
+      const cap = Math.max(8, Math.min(360, Number(maxInput.value) || 48));
+      window.ClubTheater.renderTheaterHall(theaterPreviewBox, {
+        maxAttendees: cap,
+        occupiedSeats: [],
+        initialSelectedSeat: previewSelectedSeat,
+        mode: 'select',
+        onSelect: (seatObj) => {
+          previewSelectedSeat = seatObj ? seatObj.code : '';
+        }
+      });
+    }
+
+    seatingRadios.forEach((radio) => {
+      radio.addEventListener('change', renderLiveTheaterPreview);
+    });
+    if (maxInput) {
+      maxInput.addEventListener('input', renderLiveTheaterPreview);
+    }
+    renderLiveTheaterPreview();
 
     if (imageInput && previewBox) {
       imageInput.addEventListener('change', async () => {
@@ -1776,6 +1835,7 @@
       const date = dateInput.value;
       const location = locationInput.value.trim();
       const maxAttendees = Number(maxInput.value);
+      const seatingMode = getSelectedSeatingMode();
 
       let valid = true;
 
@@ -1813,6 +1873,7 @@
         location,
         maxAttendees,
         registeredCount: 0,
+        seatingMode,
         createdBy: session.uid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
@@ -1825,12 +1886,33 @@
         const evRef = doc(collection(fb.db, 'events'));
         await setDoc(evRef, payload);
 
+        const pickedSeatParam =
+          seatingMode === 'theater' && previewSelectedSeat
+            ? `&seat=${encodeURIComponent(previewSelectedSeat)}`
+            : '';
+        const detailsUrl = `event-details.html?id=${encodeURIComponent(evRef.id)}`;
+        const registerUrl = `register-event.html?id=${encodeURIComponent(evRef.id)}${pickedSeatParam}`;
+
         form.reset();
         uploadedImageDataUrl = '';
+        previewSelectedSeat = '';
         if (previewBox) {
           previewBox.innerHTML = '<span>معاينة الصورة ستظهر هنا فور اختيارها</span>';
         }
-        showAlert(alertBox, 'تمت إضافة الفعالية بنجاح ونشرها في صفحة الفعاليات!', 'success');
+        renderLiveTheaterPreview();
+
+        if (alertBox) {
+          alertBox.innerHTML = `
+            <div class="alert alert-success" role="status" style="display:flex;flex-direction:column;gap:0.75rem;">
+              <strong>تمت إضافة الفعالية ونشرها بنجاح!</strong>
+              <div style="display:flex;flex-wrap:wrap;gap:0.65rem;">
+                <a href="${registerUrl}" class="btn btn-sm btn-action">${seatingMode === 'theater' ? 'افتح نموذج حجز المقعد الآن' : 'افتح نموذج التسجيل'}</a>
+                <a href="${detailsUrl}" class="btn btn-sm btn-outline">عرض صفحة الفعالية</a>
+              </div>
+            </div>
+          `;
+          alertBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
       } catch (error) {
         try {
           fb.handleFirestoreError(error, fb.OperationType.CREATE, 'events');

@@ -16,6 +16,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import {
   getFirestore,
+  initializeFirestore,
   collection,
   doc,
   getDoc,
@@ -34,7 +35,12 @@ import {
   serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 
-const BOOTSTRAPPED_ADMIN_EMAIL = 'moamenmowafy1@gmail.com';
+const BOOTSTRAPPED_ADMIN_EMAILS = ['moamenmowafy1@gmail.com', 'eissamostafa294@gmail.com'];
+const BOOTSTRAPPED_ADMIN_EMAIL = BOOTSTRAPPED_ADMIN_EMAILS[0];
+
+function isBootstrappedAdminEmail(email) {
+  return Boolean(email && BOOTSTRAPPED_ADMIN_EMAILS.includes(String(email).trim().toLowerCase()));
+}
 
 export const OperationType = Object.freeze({
   CREATE: 'create',
@@ -54,7 +60,16 @@ async function initClubFirebase() {
 
   const app = initializeApp(firebaseConfig);
   const dbId = firebaseConfig.firestoreDatabaseId || '(default)';
-  const db = getFirestore(app, dbId);
+  let db;
+  try {
+    db = initializeFirestore(
+      app,
+      { experimentalForceLongPolling: true, useFetchStreams: false },
+      dbId
+    );
+  } catch {
+    db = getFirestore(app, dbId);
+  }
   const auth = getAuth(app);
 
   let dbReachable = true;
@@ -96,7 +111,7 @@ async function initClubFirebase() {
       lastDbError = '';
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
-      if (msg.includes('the client is offline') || msg.includes('NOT_FOUND')) {
+      if (msg.includes('the client is offline')) {
         dbReachable = false;
         lastDbError = msg;
         console.error('Please check your Firebase configuration.');
@@ -116,7 +131,7 @@ async function initClubFirebase() {
 
   async function checkIsAdmin(user) {
     if (!user) return false;
-    if (user.email && user.email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL && user.emailVerified) {
+    if (isBootstrappedAdminEmail(user.email) && user.emailVerified) {
       return true;
     }
     if (!dbReachable) return false;
@@ -128,32 +143,48 @@ async function initClubFirebase() {
     }
   }
 
+  const profileSyncLocks = new Map();
+  const adminSyncLocks = new Map();
+
+  function runWithUidLock(lockMap, uid, task) {
+    const prev = lockMap.get(uid) || Promise.resolve();
+    const next = prev.catch(() => {}).then(task);
+    lockMap.set(uid, next);
+    next.finally(() => {
+      if (lockMap.get(uid) === next) {
+        lockMap.delete(uid);
+      }
+    });
+    return next;
+  }
+
   async function ensureBootstrappedAdminDoc(user) {
     if (
       !user ||
       !user.emailVerified ||
-      !user.email ||
-      user.email.toLowerCase() !== BOOTSTRAPPED_ADMIN_EMAIL ||
+      !isBootstrappedAdminEmail(user.email) ||
       !dbReachable
     ) {
       return false;
     }
 
-    const adminRef = doc(db, 'admins', user.uid);
-    try {
-      const adminSnap = await getDoc(adminRef);
-      if (adminSnap.exists()) {
+    return runWithUidLock(adminSyncLocks, user.uid, async () => {
+      const adminRef = doc(db, 'admins', user.uid);
+      try {
+        const adminSnap = await getDoc(adminRef);
+        if (adminSnap.exists()) {
+          return true;
+        }
+        await setDoc(adminRef, {
+          uid: user.uid,
+          grantedBy: 'bootstrap',
+          createdAt: serverTimestamp()
+        });
         return true;
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, `admins/${user.uid}`);
       }
-      await setDoc(adminRef, {
-        uid: user.uid,
-        grantedBy: 'bootstrap',
-        createdAt: serverTimestamp()
-      });
-      return true;
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `admins/${user.uid}`);
-    }
+    });
   }
 
   async function syncProfileForVerifiedUser(user, overrides = null) {
@@ -163,91 +194,174 @@ async function initClubFirebase() {
     }
 
     const uid = user.uid;
-    const userRef = doc(db, 'users', uid);
-    let userSnap;
-    try {
-      userSnap = await getDoc(userRef);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.GET, `users/${uid}`);
-    }
+    return runWithUidLock(profileSyncLocks, uid, async () => {
+      const userRef = doc(db, 'users', uid);
+      const memberPublicRef = doc(db, 'members_public', uid);
 
-    if (userSnap.exists()) {
-      const data = userSnap.data();
-      dbReachable = true;
-      lastDbError = '';
-      return { id: uid, uid, ...data };
-    }
-
-    let pending = overrides;
-    if (!pending) {
-      try {
-        const rawPending = sessionStorage.getItem(`pending_profile_${uid}`);
-        if (rawPending) pending = JSON.parse(rawPending);
-      } catch {
-        pending = null;
+      let pending = overrides;
+      if (!pending) {
+        try {
+          const rawPending = sessionStorage.getItem(`pending_profile_${uid}`);
+          if (rawPending) pending = JSON.parse(rawPending);
+        } catch {
+          pending = null;
+        }
       }
-    }
 
-    const email = (pending?.email || user.email || '').trim().toLowerCase();
-    const rawName = (pending?.name || user.displayName || (email ? email.split('@')[0] : 'عضو النادي')).trim();
-    const safeName = rawName.length >= 2 ? rawName.slice(0, 120) : `${rawName} عضو`.slice(0, 120);
-    const accountType = pending?.accountType === 'عضو نادي' ? 'عضو نادي' : 'طالب';
-    const college = (pending?.college || '').slice(0, 140);
-    const department = (pending?.department || '').slice(0, 140);
-    const faculty =
-      college && department ? `${college} — ${department}` : college || department || '';
-    const authProvider = pending?.authProvider || detectProvider(user);
-
-    const privatePayload = {
-      uid,
-      name: safeName,
-      email: email || `${uid}@club.local`,
-      accountType,
-      authProvider,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
-    };
-    if (college) privatePayload.college = college;
-    if (department) privatePayload.department = department;
-    if (faculty) privatePayload.faculty = faculty.slice(0, 280);
-
-    const publicPayload = {
-      uid,
-      name: safeName,
-      accountType,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
-    };
-    if (college) publicPayload.college = college;
-    if (department) publicPayload.department = department;
-
-    try {
-      const batch = writeBatch(db);
-      batch.set(userRef, privatePayload);
-      batch.set(doc(db, 'members_public', uid), publicPayload);
-      await batch.commit();
-      dbReachable = true;
-      lastDbError = '';
+      let userSnap;
+      let memberPublicSnap;
       try {
-        sessionStorage.removeItem(`pending_profile_${uid}`);
-      } catch {
-        // Ignore storage cleanup errors
+        [userSnap, memberPublicSnap] = await Promise.all([
+          getDoc(userRef),
+          getDoc(memberPublicRef)
+        ]);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.GET, `users/${uid}`);
       }
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `users/${uid}`);
-    }
 
-    return {
-      id: uid,
-      uid,
-      name: safeName,
-      email: privatePayload.email,
-      accountType,
-      college,
-      department,
-      faculty,
-      authProvider
-    };
+      if (userSnap.exists()) {
+        const data = userSnap.data();
+        dbReachable = true;
+        lastDbError = '';
+
+        // If user just signed in with academic fields not yet saved, update only allowed keys
+        const nextCollege = (pending?.college || '').slice(0, 140);
+        const nextDept = (pending?.department || '').slice(0, 140);
+        if (nextCollege && nextDept && (!data.college || !data.department)) {
+          const nextFaculty = `${nextCollege} — ${nextDept}`.slice(0, 280);
+          try {
+            const updateBatch = writeBatch(db);
+            updateBatch.update(userRef, {
+              college: nextCollege,
+              department: nextDept,
+              faculty: nextFaculty,
+              updatedAt: serverTimestamp()
+            });
+            if (memberPublicSnap.exists()) {
+              updateBatch.update(memberPublicRef, {
+                college: nextCollege,
+                department: nextDept,
+                updatedAt: serverTimestamp()
+              });
+            } else {
+              updateBatch.set(memberPublicRef, {
+                uid,
+                name: data.name || 'عضو النادي',
+                accountType: data.accountType === 'عضو نادي' ? 'عضو نادي' : 'طالب',
+                college: nextCollege,
+                department: nextDept,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp()
+              });
+            }
+            await updateBatch.commit();
+            try {
+              sessionStorage.removeItem(`pending_profile_${uid}`);
+            } catch {
+              // Ignore storage cleanup errors
+            }
+            return {
+              id: uid,
+              uid,
+              ...data,
+              college: nextCollege,
+              department: nextDept,
+              faculty: nextFaculty
+            };
+          } catch {
+            // Return existing profile even if optional academic update fails
+          }
+        } else if (!memberPublicSnap.exists()) {
+          try {
+            const fallbackPublic = {
+              uid,
+              name: data.name || 'عضو النادي',
+              accountType: data.accountType === 'عضو نادي' ? 'عضو نادي' : 'طالب',
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp()
+            };
+            if (data.college) fallbackPublic.college = String(data.college).slice(0, 140);
+            if (data.department) fallbackPublic.department = String(data.department).slice(0, 140);
+            await setDoc(memberPublicRef, fallbackPublic);
+          } catch {
+            // Non-fatal if public mirror already exists or cannot be backfilled
+          }
+        }
+
+        return { id: uid, uid, ...data };
+      }
+
+      const email = (pending?.email || user.email || '').trim().toLowerCase();
+      const rawName = (pending?.name || user.displayName || (email ? email.split('@')[0] : 'عضو النادي')).trim();
+      const safeName = rawName.length >= 2 ? rawName.slice(0, 120) : `${rawName} عضو`.slice(0, 120);
+      const accountType = pending?.accountType === 'عضو نادي' ? 'عضو نادي' : 'طالب';
+      const college = (pending?.college || '').slice(0, 140);
+      const department = (pending?.department || '').slice(0, 140);
+      const faculty =
+        college && department ? `${college} — ${department}` : college || department || '';
+      const authProvider = pending?.authProvider || detectProvider(user);
+
+      const privatePayload = {
+        uid,
+        name: safeName,
+        email: email || `${uid}@club.local`,
+        accountType,
+        authProvider,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      };
+      if (college) privatePayload.college = college;
+      if (department) privatePayload.department = department;
+      if (faculty) privatePayload.faculty = faculty.slice(0, 280);
+
+      const publicPayload = {
+        uid,
+        name: safeName,
+        accountType,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      };
+      if (college) publicPayload.college = college;
+      if (department) publicPayload.department = department;
+
+      try {
+        const batch = writeBatch(db);
+        batch.set(userRef, privatePayload);
+        if (memberPublicSnap.exists()) {
+          const pubUpdate = {
+            name: safeName,
+            updatedAt: serverTimestamp()
+          };
+          if (college) pubUpdate.college = college;
+          if (department) pubUpdate.department = department;
+          batch.update(memberPublicRef, pubUpdate);
+        } else {
+          batch.set(memberPublicRef, publicPayload);
+        }
+        await batch.commit();
+        dbReachable = true;
+        lastDbError = '';
+        try {
+          sessionStorage.removeItem(`pending_profile_${uid}`);
+        } catch {
+          // Ignore storage cleanup errors
+        }
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, `users/${uid}`);
+      }
+
+      return {
+        id: uid,
+        uid,
+        name: safeName,
+        email: privatePayload.email,
+        accountType,
+        college,
+        department,
+        faculty,
+        authProvider
+      };
+    });
   }
 
   function withTimeout(promise, ms) {
@@ -264,7 +378,7 @@ async function initClubFirebase() {
     }
 
     const isBootstrappedAdmin =
-      Boolean(user.email && user.email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL && user.emailVerified);
+      Boolean(isBootstrappedAdminEmail(user.email) && user.emailVerified);
 
     let isAdmin = isBootstrappedAdmin;
     let profile = null;
@@ -278,8 +392,11 @@ async function initClubFirebase() {
           isBootstrappedAdmin ? Promise.resolve(true) : checkIsAdmin(user),
           user.emailVerified
             ? syncProfileForVerifiedUser(user, overrides).catch((err) => {
-                dbReachable = false;
-                lastDbError = err instanceof Error ? err.message : String(err);
+                const msg = err instanceof Error ? err.message : String(err);
+                if (msg.includes('offline') || msg.includes('unavailable')) {
+                  dbReachable = false;
+                }
+                lastDbError = msg;
                 return null;
               })
             : Promise.resolve(null)
@@ -369,6 +486,8 @@ async function initClubFirebase() {
     db,
     firebaseConfig,
     BOOTSTRAPPED_ADMIN_EMAIL,
+    BOOTSTRAPPED_ADMIN_EMAILS,
+    isBootstrappedAdminEmail,
     OperationType,
     handleFirestoreError,
     getDbStatus: () => ({ reachable: dbReachable, error: lastDbError }),

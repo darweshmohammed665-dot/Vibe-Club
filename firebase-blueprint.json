@@ -56,6 +56,7 @@
         "location": { "type": "string", "minLength": 2, "maxLength": 180 },
         "maxAttendees": { "type": "integer" },
         "registeredCount": { "type": "integer" },
+        "seatingMode": { "type": "string", "enum": ["theater", "general"] },
         "image": { "type": "string", "maxLength": 650000 },
         "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -77,11 +78,25 @@
         "college": { "type": "string", "minLength": 2, "maxLength": 140 },
         "department": { "type": "string", "minLength": 2, "maxLength": 140 },
         "faculty": { "type": "string", "minLength": 2, "maxLength": 280 },
+        "seatCode": { "type": "string", "minLength": 2, "maxLength": 6 },
         "status": { "type": "string", "enum": ["قيد المراجعة", "مقبول", "مرفوض"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["eventId", "eventName", "userId", "studentName", "studentEmail", "studentPhone", "college", "department", "faculty", "status", "createdAt", "updatedAt"]
+    },
+    "EventSeat": {
+      "title": "EventSeat",
+      "description": "Public non-PII occupied theater seat marker keyed by eventId_seatCode to prevent double booking.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "seatCode": { "type": "string", "minLength": 2, "maxLength": 6 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "registrationId": { "type": "string", "minLength": 1, "maxLength": 260 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "seatCode", "userId", "registrationId", "createdAt"]
     },
     "ClubNews": {
       "title": "ClubNews",
@@ -128,6 +143,10 @@
     "/registrations/{registrationId}": {
       "schema": { "$ref": "#/entities/EventRegistration" },
       "description": "Event registrations scoped to owner or admins."
+    },
+    "/event_seats/{seatDocId}": {
+      "schema": { "$ref": "#/entities/EventSeat" },
+      "description": "Public occupied seat markers per event for interactive auditorium seat map."
     },
     "/news/{newsId}": {
       "schema": { "$ref": "#/entities/ClubNews" },
