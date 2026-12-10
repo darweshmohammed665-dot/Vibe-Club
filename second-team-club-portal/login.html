@@ -35,6 +35,22 @@
 
             <form id="login-form" novalidate>
               <div class="form-group">
+                <label>الدخول بصفة</label>
+                <div class="role-choice-grid" role="radiogroup" aria-label="اختيار صفة الدخول">
+                  <label class="role-choice-card">
+                    <input type="radio" name="login-role-mode" value="student" checked />
+                    <span class="role-choice-title">طالب / عضو (مش أدمن)</span>
+                    <span class="role-choice-sub">الدخول لملفي وحجز الفعاليات</span>
+                  </label>
+                  <label class="role-choice-card">
+                    <input type="radio" name="login-role-mode" value="admin" />
+                    <span class="role-choice-title">أدمن / مشرف</span>
+                    <span class="role-choice-sub">الدخول للوحة تحكم الإدارة</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="form-group">
                 <label for="login-email">البريد الإلكتروني</label>
                 <input
                   type="email"

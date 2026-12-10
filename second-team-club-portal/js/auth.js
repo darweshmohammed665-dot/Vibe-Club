@@ -74,12 +74,38 @@
     return err instanceof Error && err.message ? err.message : 'حدث خطأ غير متوقع أثناء المصادقة.';
   }
 
-  function completeRedirect(session) {
+  function completeRedirect(session, preferredRoleMode = 'auto', alertBox = null) {
     const params = new URLSearchParams(window.location.search);
     const redirect = params.get('redirect');
     if (redirect && /^[a-zA-Z0-9_-]+\.html(\?[a-zA-Z0-9_=&%-]+)?$/.test(redirect)) {
       window.location.href = redirect;
-    } else if (session && session.isAdmin) {
+      return;
+    }
+
+    if (preferredRoleMode === 'student') {
+      window.location.href = 'profile.html';
+      return;
+    }
+
+    if (preferredRoleMode === 'admin') {
+      if (session && session.isAdmin) {
+        window.location.href = 'dashboard.html';
+        return;
+      }
+      if (alertBox) {
+        alertBox.innerHTML = `
+          <div class="alert alert-error" role="status" style="display:flex;flex-direction:column;gap:0.65rem;">
+            <span>تم تسجيل الدخول بنجاح، ولكن هذا الحساب مسجل بصلاحية "${escapeHTML(session?.accountType || 'طالب')}" وليس معتمداً كأدمن/مشرف بعد.</span>
+            <div style="display:flex;flex-wrap:wrap;gap:0.6rem;">
+              <a href="profile.html" class="btn btn-sm btn-primary">المتابعة لحسابي كطالب</a>
+            </div>
+          </div>
+        `;
+        return;
+      }
+    }
+
+    if (session && session.isAdmin) {
       window.location.href = 'dashboard.html';
     } else {
       window.location.href = 'profile.html';
@@ -145,7 +171,7 @@
     }
   }
 
-  function initOAuthButtons(fb, alertBox, getRegistrationExtras) {
+  function initOAuthButtons(fb, alertBox, getRegistrationExtras, getPreferredRoleMode) {
     const googleBtn = document.getElementById('google-login-btn');
     const appleBtn = document.getElementById('apple-login-btn');
     if (!googleBtn && !appleBtn) return;
@@ -167,6 +193,7 @@
       try {
         const cred = await signInWithPopup(fb.auth, provider);
         const extras = typeof getRegistrationExtras === 'function' ? getRegistrationExtras() : {};
+        const roleMode = typeof getPreferredRoleMode === 'function' ? getPreferredRoleMode() : 'auto';
 
         if (!cred.user.emailVerified) {
           try {
@@ -183,7 +210,9 @@
           } catch {
             // Ignore secondary email trigger failure
           }
-          renderVerificationActions(alertBox, fb, cred.user);
+          renderVerificationActions(alertBox, fb, cred.user, (session) => {
+            completeRedirect(session, roleMode, alertBox);
+          });
           return;
         }
 
@@ -193,7 +222,7 @@
         });
         setSessionCache(session);
         renderNavbar();
-        completeRedirect(session);
+        completeRedirect(session, roleMode, alertBox);
       } catch (err) {
         showAlert(alertBox, mapAuthError(err, providerName === 'google' ? 'Google' : 'Apple'), 'error');
       }
@@ -261,7 +290,12 @@
     const emailErr = document.getElementById('login-email-error');
     const passErr = document.getElementById('login-password-error');
 
-    initOAuthButtons(fb, alertBox);
+    function getLoginRoleMode() {
+      const checked = form.querySelector('input[name="login-role-mode"]:checked');
+      return checked ? checked.value : 'student';
+    }
+
+    initOAuthButtons(fb, alertBox, null, getLoginRoleMode);
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -271,6 +305,7 @@
 
       const email = emailInput.value.trim().toLowerCase();
       const password = passwordInput.value;
+      const roleMode = getLoginRoleMode();
       let valid = true;
 
       if (!EMAIL_REGEX.test(email)) {
@@ -289,13 +324,15 @@
       try {
         const cred = await fb.authFns.signInWithEmailAndPassword(fb.auth, email, password);
         if (!cred.user.emailVerified) {
-          renderVerificationActions(alertBox, fb, cred.user);
+          renderVerificationActions(alertBox, fb, cred.user, (session) => {
+            completeRedirect(session, roleMode, alertBox);
+          });
           return;
         }
         const session = await fb.refreshSession();
         setSessionCache(session);
         renderNavbar();
-        completeRedirect(session);
+        completeRedirect(session, roleMode, alertBox);
       } catch (err) {
         showAlert(alertBox, mapAuthError(err), 'error');
       } finally {
@@ -313,7 +350,8 @@
     const emailInput = document.getElementById('reg-email');
     const passwordInput = document.getElementById('reg-password');
     const confirmInput = document.getElementById('reg-confirm');
-    const accountTypeSelect = document.getElementById('reg-account-type');
+    const roleRadios = form.querySelectorAll('input[name="reg-account-role"]');
+    const adminRoleNote = document.getElementById('reg-admin-role-note');
     const collegeSelect = document.getElementById('reg-college');
     const departmentSelect = document.getElementById('reg-department');
 
@@ -327,13 +365,39 @@
     const strengthBar = document.getElementById('password-strength-bar');
     const strengthText = document.getElementById('password-strength-text');
 
+    function getSelectedRoleChoice() {
+      const checked = form.querySelector('input[name="reg-account-role"]:checked');
+      return checked ? checked.value : 'طالب';
+    }
+
+    function getAccountTypeForRole(roleVal) {
+      return roleVal === 'طالب' ? 'طالب' : 'عضو نادي';
+    }
+
+    function getPreferredModeForRole(roleVal) {
+      return roleVal === 'مشرف' ? 'admin' : 'student';
+    }
+
+    function syncRoleNote() {
+      if (!adminRoleNote) return;
+      adminRoleNote.style.display = getSelectedRoleChoice() === 'مشرف' ? 'block' : 'none';
+    }
+
+    roleRadios.forEach((radio) => radio.addEventListener('change', syncRoleNote));
+    syncRoleNote();
+
     populateCollegeDepartmentSelects(collegeSelect, departmentSelect);
 
-    initOAuthButtons(fb, alertBox, () => ({
-      accountType: accountTypeSelect ? accountTypeSelect.value : 'طالب',
-      college: collegeSelect ? collegeSelect.value : '',
-      department: departmentSelect ? departmentSelect.value : ''
-    }));
+    initOAuthButtons(
+      fb,
+      alertBox,
+      () => ({
+        accountType: getAccountTypeForRole(getSelectedRoleChoice()),
+        college: collegeSelect ? collegeSelect.value : '',
+        department: departmentSelect ? departmentSelect.value : ''
+      }),
+      () => getPreferredModeForRole(getSelectedRoleChoice())
+    );
 
     if (passwordInput && strengthBar && strengthText) {
       passwordInput.addEventListener('input', () => {
@@ -357,7 +421,9 @@
       const email = emailInput.value.trim().toLowerCase();
       const password = passwordInput.value;
       const confirm = confirmInput.value;
-      const accountType = accountTypeSelect ? accountTypeSelect.value : 'طالب';
+      const selectedRole = getSelectedRoleChoice();
+      const accountType = getAccountTypeForRole(selectedRole);
+      const preferredMode = getPreferredModeForRole(selectedRole);
       const college = collegeSelect ? collegeSelect.value : '';
       const department = departmentSelect ? departmentSelect.value : '';
       const faculty = college && department ? `${college} — ${department}` : college;
@@ -417,7 +483,7 @@
 
         await sendEmailVerification(cred.user);
         renderVerificationActions(alertBox, fb, cred.user, (session) => {
-          window.location.href = session && session.isAdmin ? 'dashboard.html' : 'profile.html';
+          completeRedirect(session, preferredMode, alertBox);
         });
       } catch (err) {
         showAlert(alertBox, mapAuthError(err), 'error');

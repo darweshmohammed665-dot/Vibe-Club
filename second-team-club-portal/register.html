@@ -53,11 +53,27 @@
               </div>
 
               <div class="form-group">
-                <label for="reg-account-type">نوع الحساب</label>
-                <select id="reg-account-type" required>
-                  <option value="طالب">طالب</option>
-                  <option value="عضو نادي">عضو نادي</option>
-                </select>
+                <label>اختر صفتك / نوع الحساب</label>
+                <div class="role-choice-grid cols-3" role="radiogroup" aria-label="نوع الحساب">
+                  <label class="role-choice-card">
+                    <input type="radio" name="reg-account-role" value="طالب" checked />
+                    <span class="role-choice-title">طالب (مش أدمن)</span>
+                    <span class="role-choice-sub">حجز فعاليات ومقاعد</span>
+                  </label>
+                  <label class="role-choice-card">
+                    <input type="radio" name="reg-account-role" value="عضو نادي" />
+                    <span class="role-choice-title">عضو نادي</span>
+                    <span class="role-choice-sub">نشاط وتنظيم بالنادي</span>
+                  </label>
+                  <label class="role-choice-card">
+                    <input type="radio" name="reg-account-role" value="مشرف" />
+                    <span class="role-choice-title">أدمن / مشرف</span>
+                    <span class="role-choice-sub">إدارة ولوحة تحكم</span>
+                  </label>
+                </div>
+                <p id="reg-admin-role-note" class="role-hint-note" style="display:none;">
+                  تُفعّل صلاحيات الأدمن تلقائياً للبريد المعتمد في قائمة المشرفين، أو بعد ترقية الحساب من لوحة الإدارة.
+                </p>
               </div>
 
               <div class="form-group">
