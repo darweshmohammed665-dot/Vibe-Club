@@ -74,6 +74,7 @@ async function initClubFirebase() {
 
   let dbReachable = true;
   let lastDbError = '';
+  let adminRulePending = false;
 
   function buildErrorInfo(error, operationType, path) {
     const user = auth.currentUser;
@@ -173,6 +174,7 @@ async function initClubFirebase() {
       try {
         const adminSnap = await getDoc(adminRef);
         if (adminSnap.exists()) {
+          adminRulePending = false;
           return true;
         }
         await setDoc(adminRef, {
@@ -180,8 +182,13 @@ async function initClubFirebase() {
           grantedBy: 'bootstrap',
           createdAt: serverTimestamp()
         });
+        adminRulePending = false;
         return true;
       } catch (error) {
+        const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+        if (error?.code === 'permission-denied' || msg.includes('permission')) {
+          adminRulePending = true;
+        }
         handleFirestoreError(error, OperationType.WRITE, `admins/${user.uid}`);
       }
     });
@@ -490,7 +497,7 @@ async function initClubFirebase() {
     isBootstrappedAdminEmail,
     OperationType,
     handleFirestoreError,
-    getDbStatus: () => ({ reachable: dbReachable, error: lastDbError }),
+    getDbStatus: () => ({ reachable: dbReachable, error: lastDbError, adminRulePending }),
     getSession: () => currentSession,
     refreshSession: async (overrides = null) => {
       if (auth.currentUser) {

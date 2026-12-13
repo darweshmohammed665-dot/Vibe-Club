@@ -195,18 +195,33 @@
 
     function renderDbNotice() {
       if (!dbAlertEl) return;
+      const status = fb.getDbStatus();
+      const projectId = fb.firebaseConfig?.projectId || 'vibe-club-aad53';
+      if (status.adminRulePending) {
+        dbAlertEl.innerHTML = `
+          <div class="alert alert-error" role="alert" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;">
+            <span>
+              حسابك مسجل كمشرف في الموقع، لكن قواعد الأمان المنشورة في Firebase Console لم تتحدث بعد لاعتماد البريد
+              (<strong>${escapeHTML(session.email || '')}</strong>). انشر أحدث ملف <code>firestore.rules</code> في Firebase Console لتتمكن من الحفظ والتعديل.
+            </span>
+            <a href="https://console.firebase.google.com/project/${encodeURIComponent(projectId)}/firestore/rules" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-action">
+              تحديث Rules في Firebase
+            </a>
+          </div>
+        `;
+        return;
+      }
       if (!dbUnavailable) {
         dbAlertEl.innerHTML = '';
         return;
       }
-      const projectId = fb.firebaseConfig?.projectId || 'vibe-club-aad53';
       dbAlertEl.innerHTML = `
         <div class="alert alert-error" role="alert" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;">
           <span>
             حسابك مسجل بنجاح كمشرف، ولكن تعذر الوصول إلى قاعدة بيانات Firestore في المشروع
             (<strong>${escapeHTML(projectId)}</strong>). أنشئ قاعدة البيانات باسم <code>(default)</code> وانشر قواعد الأمان في Firebase Console.
           </span>
-          <a href="https://console.firebase.google.com/project/${encodeURIComponent(projectId)}/firestore" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-action">
+          <a href="https://console.firebase.google.com/project/${encodeURIComponent(projectId)}/firestore/rules" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-action">
             فتح Firestore في Firebase
           </a>
         </div>
@@ -1070,17 +1085,32 @@
           const saveBtn = document.getElementById('edit-ev-save');
           if (saveBtn) saveBtn.disabled = true;
 
+          const updatePayload = {
+            name,
+            type,
+            date,
+            location,
+            maxAttendees,
+            seatingMode,
+            description,
+            updatedAt: serverTimestamp()
+          };
+
           try {
-            await updateDoc(doc(fb.db, 'events', ev.id), {
-              name,
-              type,
-              date,
-              location,
-              maxAttendees,
-              seatingMode,
-              description,
-              updatedAt: serverTimestamp()
-            });
+            try {
+              await updateDoc(doc(fb.db, 'events', ev.id), updatePayload);
+            } catch (firstErr) {
+              const isPerm =
+                firstErr?.code === 'permission-denied' ||
+                String(firstErr?.message || '').toLowerCase().includes('permission');
+              if (isPerm && seatingMode === 'theater') {
+                const legacyPayload = { ...updatePayload };
+                delete legacyPayload.seatingMode;
+                await updateDoc(doc(fb.db, 'events', ev.id), legacyPayload);
+              } else {
+                throw firstErr;
+              }
+            }
             closeInspector();
             await refreshAll();
           } catch (error) {
@@ -1088,7 +1118,7 @@
             try {
               fb.handleFirestoreError(error, fb.OperationType.UPDATE, `events/${ev.id}`);
             } catch {
-              showAlert(alertEl, 'تعذر تحديث بيانات الفعالية حالياً.', 'error');
+              showAlert(alertEl, 'تعذر تحديث بيانات الفعالية حالياً. تأكد من نشر أحدث قواعد firestore.rules في Firebase Console.', 'error');
             }
           }
         });
@@ -1753,6 +1783,21 @@
     const theaterPreviewBox = document.getElementById('add-event-theater-preview');
     const seatingRadios = form.querySelectorAll('input[name="event-seating-mode"]');
 
+    if (alertBox && fb.getDbStatus().adminRulePending) {
+      const projectId = fb.firebaseConfig?.projectId || 'vibe-club-aad53';
+      alertBox.innerHTML = `
+        <div class="alert alert-error" role="alert" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;">
+          <span>
+            تنبيه: قواعد الأمان المنشورة في Firebase Console لا تتضمن بعد صلاحيات البريد
+            (<strong>${escapeHTML(session.email || '')}</strong>). انشر أحدث ملف <code>firestore.rules</code> في Firebase Console قبل الحفظ.
+          </span>
+          <a href="https://console.firebase.google.com/project/${encodeURIComponent(projectId)}/firestore/rules" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-action">
+            فتح Rules في Firebase
+          </a>
+        </div>
+      `;
+    }
+
     const nameErr = document.getElementById('event-name-error');
     const descErr = document.getElementById('event-description-error');
     const dateErr = document.getElementById('event-date-error');
@@ -1865,6 +1910,7 @@
       if (submitBtn) submitBtn.disabled = true;
 
       const { collection, doc, setDoc, serverTimestamp } = fb.firestoreFns;
+      const activeUid = fb.auth?.currentUser?.uid || session.uid;
       const payload = {
         name,
         description,
@@ -1874,7 +1920,7 @@
         maxAttendees,
         registeredCount: 0,
         seatingMode,
-        createdBy: session.uid,
+        createdBy: activeUid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       };
@@ -1884,7 +1930,20 @@
 
       try {
         const evRef = doc(collection(fb.db, 'events'));
-        await setDoc(evRef, payload);
+        try {
+          await setDoc(evRef, payload);
+        } catch (firstErr) {
+          const isPerm =
+            firstErr?.code === 'permission-denied' ||
+            String(firstErr?.message || '').toLowerCase().includes('permission');
+          if (isPerm && seatingMode === 'theater') {
+            const legacyPayload = { ...payload };
+            delete legacyPayload.seatingMode;
+            await setDoc(evRef, legacyPayload);
+          } else {
+            throw firstErr;
+          }
+        }
 
         const pickedSeatParam =
           seatingMode === 'theater' && previewSelectedSeat
@@ -1914,10 +1973,31 @@
           alertBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
       } catch (error) {
+        const rawMsg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+        const isPermissionErr = error?.code === 'permission-denied' || rawMsg.includes('permission');
+        const isOfflineErr = rawMsg.includes('offline') || rawMsg.includes('unavailable');
         try {
           fb.handleFirestoreError(error, fb.OperationType.CREATE, 'events');
         } catch {
-          showAlert(alertBox, 'تعذر حفظ الفعالية في قاعدة البيانات. تحقق من تفعيل Firestore وصلاحيات المشرف.', 'error');
+          if (isPermissionErr) {
+            showAlert(
+              alertBox,
+              `رفضت قواعد Firestore حفظ الفعالية لحساب (${session.email}). يرجى نسخ أحدث قواعد firestore.rules ونشرها في Firebase Console، أو ترقية هذا الحساب من حساب المشرف الأساسي.`,
+              'error'
+            );
+          } else if (isOfflineErr) {
+            showAlert(
+              alertBox,
+              'تعذر الاتصال بخادم Firestore حالياً. تحقق من اتصال الإنترنت ثم أعد المحاولة.',
+              'error'
+            );
+          } else {
+            showAlert(
+              alertBox,
+              'تعذر حفظ الفعالية في قاعدة البيانات. تحقق من تفعيل Firestore وصلاحيات المشرف.',
+              'error'
+            );
+          }
         }
       } finally {
         if (submitBtn) submitBtn.disabled = false;
